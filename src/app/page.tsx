@@ -5,7 +5,9 @@ import { SiteHeader } from '@/components/site-header'
 import { SiteFooter } from '@/components/site-footer'
 import { CartDrawer } from '@/components/cart-drawer'
 import { CartProvider } from '@/components/cart-provider'
-import { SearchDialog } from '@/components/search-dialog'
+import { WishlistProvider } from '@/components/wishlist-provider'
+import { SearchOverlay } from '@/components/search-overlay'
+import { NotificationsDrawer } from '@/components/notifications-drawer'
 import { AuthModal } from '@/components/auth-modal'
 import { HomeView } from '@/components/views/home-view'
 import { CollectionView } from '@/components/views/collection-view'
@@ -15,12 +17,18 @@ import { ContactView } from '@/components/views/contact-view'
 import { ProductView } from '@/components/views/product-view'
 import { CheckoutView } from '@/components/views/checkout-view'
 import { ConfirmationView } from '@/components/views/confirmation-view'
+import { WishlistView } from '@/components/views/wishlist-view'
+import { CompareView } from '@/components/views/compare-view'
+import { AccountView } from '@/components/views/account-view'
+import { OrdersView } from '@/components/views/orders-view'
+import { HelpView } from '@/components/views/help-view'
 import type { NavState, Product, ViewKey, CompletedOrder } from '@/lib/types'
 
 export default function Home() {
   const [nav, setNav] = React.useState<NavState>({ view: 'home' })
   const [cartOpen, setCartOpen] = React.useState(false)
   const [searchOpen, setSearchOpen] = React.useState(false)
+  const [notificationsOpen, setNotificationsOpen] = React.useState(false)
   const [authOpen, setAuthOpen] = React.useState(false)
   const [authMode, setAuthMode] = React.useState<'login' | 'signup'>('login')
   const [products, setProducts] = React.useState<Product[]>([])
@@ -41,17 +49,15 @@ export default function Home() {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
   }, [nav.view, nav.productSlug])
 
-  // Hash-based deep-linking for product views (used by checkout/order redirects)
+  // Open auth modal via custom event (from account/orders views)
   React.useEffect(() => {
-    const onHash = () => {
-      const hash = window.location.hash
-      if (hash.startsWith('#order-')) {
-        // Show order confirmation toast handled elsewhere
-        window.location.hash = ''
-      }
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent).detail as 'login' | 'signup' | undefined
+      setAuthMode(detail || 'login')
+      setAuthOpen(true)
     }
-    window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
+    window.addEventListener('fitted:open-auth', handler as EventListener)
+    return () => window.removeEventListener('fitted:open-auth', handler as EventListener)
   }, [])
 
   const handleNavigate = React.useCallback((view: ViewKey, category?: string) => {
@@ -90,102 +96,119 @@ export default function Home() {
     }
   }, [nav.view, nav.productSlug])
 
-  // Refresh cart after order completion
+  // Recently viewed products (fetched from API on mount)
+  const [recentlyViewed, setRecentlyViewed] = React.useState<Product[]>([])
   React.useEffect(() => {
-    const handler = () => {
-      // cart-provider refreshes itself via its own state
-    }
-    window.addEventListener('fitted:order-complete', handler)
-    return () => window.removeEventListener('fitted:order-complete', handler)
-  }, [])
+    fetch('/api/recently-viewed', { credentials: 'include' })
+      .then((r) => r.json())
+      .then((d) => setRecentlyViewed(d.items || []))
+      .catch(() => {})
+  }, [nav.view === 'product' ? nav.productSlug : ''])
 
   const related = React.useMemo(() => {
     if (!activeProduct) return []
-    return products.filter((p) => p.id !== activeProduct.id && p.category === activeProduct.category).slice(0, 4)
-      .length > 0
-      ? products.filter((p) => p.id !== activeProduct.id && p.category === activeProduct.category).slice(0, 4)
-      : products.filter((p) => p.id !== activeProduct.id).slice(0, 4)
+    const same = products.filter((p) => p.id !== activeProduct.id && p.category === activeProduct.category).slice(0, 4)
+    return same.length > 0 ? same : products.filter((p) => p.id !== activeProduct.id).slice(0, 4)
   }, [activeProduct, products])
 
   return (
-    <CartProvider>
-      <div className="flex min-h-screen flex-col bg-background">
-        <SiteHeader
-          nav={nav}
-          onNavigate={handleNavigate}
-          onOpenCart={() => setCartOpen(true)}
-          onOpenSearch={() => setSearchOpen(true)}
-          onOpenAuth={(mode) => {
-            setAuthMode(mode)
-            setAuthOpen(true)
-          }}
-        />
+    <WishlistProvider>
+      <CartProvider>
+        <div className="flex min-h-screen flex-col bg-background">
+          <SiteHeader
+            nav={nav}
+            onNavigate={handleNavigate}
+            onOpenCart={() => setCartOpen(true)}
+            onOpenSearch={() => setSearchOpen(true)}
+            onOpenAuth={(mode) => {
+              setAuthMode(mode)
+              setAuthOpen(true)
+            }}
+            onOpenNotifications={() => setNotificationsOpen(true)}
+          />
 
-        <main className="flex-1">
-          {nav.view === 'home' && (
-            <HomeView
-              products={products}
-              onNavigate={handleNavigate}
-              onOpenProduct={handleOpenProduct}
-            />
-          )}
-          {nav.view === 'collection' && (
-            <CollectionView
-              products={products}
-              initialCategory={nav.category}
-              onOpenProduct={handleOpenProduct}
-              onNavigate={handleNavigate}
-            />
-          )}
-          {nav.view === 'lookbook' && (
-            <LookbookView onNavigate={handleNavigate} onOpenProduct={handleOpenProduct} />
-          )}
-          {nav.view === 'about' && <AboutView onNavigate={handleNavigate} />}
-          {nav.view === 'contact' && <ContactView />}
-          {nav.view === 'product' &&
-            (loadingProduct || !activeProduct ? (
-              <div className="flex items-center justify-center min-h-[60vh]">
-                <div className="text-center">
-                  <div className="h-8 w-8 mx-auto mb-3 animate-spin rounded-full border-2 border-foreground border-t-transparent" />
-                  <p className="text-xs tracking-ultra text-muted-foreground">LOADING…</p>
-                </div>
-              </div>
-            ) : (
-              <ProductView
-                product={activeProduct}
-                related={related}
+          <main className="flex-1">
+            {nav.view === 'home' && (
+              <HomeView
+                products={products}
+                onNavigate={handleNavigate}
+                onOpenProduct={handleOpenProduct}
+              />
+            )}
+            {nav.view === 'collection' && (
+              <CollectionView
+                products={products}
+                initialCategory={nav.category}
+                initialCollection={nav.collection}
                 onOpenProduct={handleOpenProduct}
                 onNavigate={handleNavigate}
-                onOpenCart={() => setCartOpen(true)}
               />
-            ))}
-          {nav.view === 'checkout' && (
-            <CheckoutView onNavigate={handleNavigate} onOrderComplete={handleOrderComplete} />
-          )}
-          {nav.view === 'confirmation' && (
-            <ConfirmationView order={completedOrder} onNavigate={handleNavigate} />
-          )}
-        </main>
+            )}
+            {nav.view === 'lookbook' && (
+              <LookbookView onNavigate={handleNavigate} onOpenProduct={handleOpenProduct} />
+            )}
+            {nav.view === 'about' && <AboutView onNavigate={handleNavigate} />}
+            {nav.view === 'contact' && <ContactView />}
+            {nav.view === 'product' &&
+              (loadingProduct || !activeProduct ? (
+                <div className="flex items-center justify-center min-h-[60vh]">
+                  <div className="text-center">
+                    <div className="h-8 w-8 mx-auto mb-3 animate-spin rounded-full border-2 border-foreground border-t-transparent" />
+                    <p className="text-xs tracking-[0.1em] uppercase text-muted-foreground">Loading…</p>
+                  </div>
+                </div>
+              ) : (
+                <ProductView
+                  product={activeProduct}
+                  related={related}
+                  recentlyViewed={recentlyViewed}
+                  onOpenProduct={handleOpenProduct}
+                  onNavigate={handleNavigate}
+                  onOpenCart={() => setCartOpen(true)}
+                />
+              ))}
+            {nav.view === 'checkout' && (
+              <CheckoutView onNavigate={handleNavigate} onOrderComplete={handleOrderComplete} />
+            )}
+            {nav.view === 'confirmation' && (
+              <ConfirmationView order={completedOrder} onNavigate={handleNavigate} />
+            )}
+            {nav.view === 'wishlist' && (
+              <WishlistView products={products} onOpenProduct={handleOpenProduct} onNavigate={handleNavigate} />
+            )}
+            {nav.view === 'compare' && (
+              <CompareView products={products} onOpenProduct={handleOpenProduct} onNavigate={handleNavigate} />
+            )}
+            {nav.view === 'account' && <AccountView onNavigate={handleNavigate} />}
+            {nav.view === 'orders' && <OrdersView onNavigate={handleNavigate} />}
+            {nav.view === 'help' && <HelpView onNavigate={handleNavigate} />}
+          </main>
 
-        <SiteFooter onNavigate={handleNavigate} />
+          <SiteFooter onNavigate={handleNavigate} />
 
-        <CartDrawer
-          open={cartOpen}
-          onClose={() => setCartOpen(false)}
-          onNavigate={handleNavigate}
-        />
-        <SearchDialog
-          open={searchOpen}
-          onClose={() => setSearchOpen(false)}
-          onOpenProduct={handleOpenProduct}
-          onNavigate={handleNavigate}
-        />
-        <AuthModal
-          open={authOpen}
-          onClose={() => setAuthOpen(false)}
-          initialMode={authMode}
-        />
-      </div>
-    </CartProvider>
+          <CartDrawer
+            open={cartOpen}
+            onClose={() => setCartOpen(false)}
+            onNavigate={handleNavigate}
+          />
+          <SearchOverlay
+            open={searchOpen}
+            onClose={() => setSearchOpen(false)}
+            onOpenProduct={handleOpenProduct}
+            onNavigate={handleNavigate}
+            products={products}
+          />
+          <NotificationsDrawer
+            open={notificationsOpen}
+            onClose={() => setNotificationsOpen(false)}
+          />
+          <AuthModal
+            open={authOpen}
+            onClose={() => setAuthOpen(false)}
+            initialMode={authMode}
+          />
+        </div>
+      </CartProvider>
+    </WishlistProvider>
   )
 }

@@ -1,36 +1,57 @@
 'use client'
 
 import * as React from 'react'
-import { ArrowRight, Instagram, Twitter, Youtube } from 'lucide-react'
+import { ArrowRight, Instagram, Twitter, Youtube, Mail, MapPin } from 'lucide-react'
 import { toast } from 'sonner'
 import type { ViewKey } from '@/lib/types'
 
-const COLUMNS: { title: string; links: { label: string; view?: ViewKey; category?: string }[] }[] = [
+const COLUMNS: { title: string; links: { label: string; view?: ViewKey; category?: string; collection?: string }[] }[] = [
   {
     title: 'SHOP',
     links: [
       { label: 'All Products', view: 'collection' },
+      { label: 'New Arrivals', view: 'collection' },
+      { label: 'Best Sellers', view: 'collection' },
       { label: 'Tops', view: 'collection', category: 'TOPS' },
       { label: 'Bottoms', view: 'collection', category: 'BOTTOMS' },
       { label: 'Accessories', view: 'collection', category: 'ACCESSORIES' },
     ],
   },
   {
-    title: 'COMPANY',
+    title: 'COLLECTIONS',
     links: [
-      { label: 'About', view: 'about' },
+      { label: 'FW26', view: 'collection', collection: 'FW26' },
+      { label: 'Core', view: 'collection', collection: 'CORE' },
       { label: 'Lookbook', view: 'lookbook' },
-      { label: 'Contact', view: 'contact' },
-      { label: 'Careers' },
+      { label: 'Limited Drops', view: 'collection' },
     ],
   },
   {
-    title: 'HELP',
+    title: 'COMPANY',
     links: [
+      { label: 'About', view: 'about' },
+      { label: 'Contact', view: 'contact' },
+      { label: 'Careers' },
+      { label: 'Press' },
+    ],
+  },
+  {
+    title: 'HELP CENTER',
+    links: [
+      { label: 'Help Center', view: 'help' },
       { label: 'Shipping' },
       { label: 'Returns' },
-      { label: 'FAQ' },
       { label: 'Size Guide' },
+      { label: 'Track Order', view: 'orders' },
+    ],
+  },
+  {
+    title: 'POLICIES',
+    links: [
+      { label: 'Privacy Policy' },
+      { label: 'Terms of Service' },
+      { label: 'Cookie Policy' },
+      { label: 'Refund Policy' },
     ],
   },
 ]
@@ -88,8 +109,8 @@ export function SiteFooter({ onNavigate }: FooterProps) {
       </div>
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-8">
-          {/* Brand + socials */}
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-8">
+          {/* Brand + socials + contact */}
           <div className="col-span-2 lg:col-span-1">
             <div className="text-2xl font-black tracking-tight mb-3">
               FITTED<sup className="text-[0.55em] align-super">®</sup>
@@ -97,6 +118,10 @@ export function SiteFooter({ onNavigate }: FooterProps) {
             <p className="text-sm text-muted-foreground mb-5 max-w-xs leading-relaxed">
               Streetwear built for culture. Designed in limited runs for those who lead.
             </p>
+            <div className="space-y-1.5 text-xs text-muted-foreground mb-5">
+              <a href="mailto:hello@fitted.brand" className="flex items-center gap-2 hover:text-foreground"><Mail className="h-3.5 w-3.5" /> hello@fitted.brand</a>
+              <p className="flex items-center gap-2"><MapPin className="h-3.5 w-3.5" /> 118 Walker St, New York</p>
+            </div>
             <div className="flex items-center gap-3">
               {[Instagram, Twitter, Youtube].map((Icon, i) => (
                 <a

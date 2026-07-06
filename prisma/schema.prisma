@@ -15,29 +15,44 @@ model Product {
   slug        String   @unique
   description String
   price       Float
+  compareAtPrice Float? // original price for sale display
   category    String   // TOPS, BOTTOMS, OUTERWEAR, ACCESSORIES
+  collection  String?  // FW26, SS26, CORE, etc.
   fit         String   // SMALL, TRUE_TO_SIZE, BAGGY
+  material    String?  // e.g. "100% Cotton 240gsm"
+  care        String?  // care instructions
+  modelInfo   String?  // e.g. "Male: 188cm, wears M"
   colors      String   // comma-separated
   sizes       String   // comma-separated e.g. "S,M,L,XL,XXL"
   images      String   // comma-separated image paths
-  badge       String?  // e.g. "NEW", "LIMITED", "BESTSELLER"
+  badge       String?  // NEW, LIMITED, BESTSELLER, SALE
   rating      Float    @default(4.8)
   reviews     Int      @default(0)
+  bestSeller  Boolean  @default(false)
+  trending    Boolean  @default(false)
+  newArrival  Boolean  @default(true)
   featured    Boolean  @default(false)
   inStock     Boolean  @default(true)
+  stockQty    Int      @default(50)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  cartItems   CartItem[]
+  cartItems      CartItem[]
+  wishlists      Wishlist[]
+  reviewsRows    ProductReview[]
+  recentlyViewed RecentlyViewed[]
 
   @@index([category])
+  @@index([collection])
   @@index([featured])
+  @@index([bestSeller])
+  @@index([newArrival])
 }
 
 model CartItem {
   id        String   @id @default(cuid())
   sessionId String
-  userId    String?  // optional: when logged in, cart is tied to user
+  userId    String?
   productId String
   product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
   size      String
@@ -50,6 +65,54 @@ model CartItem {
   @@index([userId])
 }
 
+model Wishlist {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionId String
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, productId])
+  @@index([userId])
+  @@index([sessionId])
+}
+
+model RecentlyViewed {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionId String
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  viewedAt  DateTime @default(now())
+
+  @@index([userId])
+  @@index([sessionId])
+}
+
+model ProductReview {
+  id          String   @id @default(cuid())
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  authorName  String
+  rating      Int      // 1-5
+  title       String   @default("")
+  body        String
+  sizeFeedback String?
+  comfort     Int?
+  material    Int?
+  verified    Boolean  @default(true)
+  helpful     Int      @default(0)
+  imagesJson  String?
+  createdAt   DateTime @default(now())
+
+  @@index([productId])
+}
+
 model Order {
   id         String   @id @default(cuid())
   email      String
@@ -59,23 +122,73 @@ model Order {
   zip        String
   country    String
   total      Float
-  status     String   @default("PENDING") // PENDING, PAID, SHIPPED, DELIVERED
-  itemsJson  String   // JSON snapshot of items
-  userId     String?  // optional: links to user when logged in
+  status     String   @default("PENDING") // CONFIRMED, PREPARING, PACKED, SHIPPED, DELIVERED
+  itemsJson  String
+  userId     String?
   user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   createdAt  DateTime @default(now())
 
-  // Checkout metadata
   phone          String?
   deliveryMethod String?
   paymentMethod  String?
   discountCode   String?
   discountAmount Float   @default(0)
   currency       String  @default("USD")
-  metadataJson   String? // province, district, commune, streetAddress, deliveryNotes, saveAddress, estimatedDelivery
+  metadataJson   String?
+  trackingJson   String? // timeline of status updates
 
   @@index([userId])
   @@index([email])
+}
+
+model Address {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label     String   @default("Home")
+  fullName  String
+  phone     String
+  country   String
+  province  String
+  district  String
+  commune   String
+  street    String
+  postalCode String?
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model PaymentMethod {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  brand     String
+  last4     String
+  holder    String
+  expiry    String
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionId String?
+  type      String   // ORDER, SHIPPING, PROMO, RESTOCK, DROP
+  title     String
+  body      String
+  read      Boolean  @default(false)
+  link      String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([sessionId])
 }
 
 model NewsletterSubscriber {
@@ -93,14 +206,31 @@ model ContactMessage {
   createdAt DateTime @default(now())
 }
 
+model HelpArticle {
+  id        String   @id @default(cuid())
+  category  String   // SHIPPING, RETURNS, EXCHANGE, SIZE, FAQ, ORDER
+  title     String
+  body      String
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([category])
+}
+
 model User {
   id        String   @id @default(cuid())
   email     String   @unique
   name      String
-  password  String   // hashed with bcrypt
-  role      String   @default("CUSTOMER") // CUSTOMER, ADMIN
+  password  String
+  role      String   @default("CUSTOMER")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  orders    Order[]
+  orders       Order[]
+  addresses    Address[]
+  paymentMethods PaymentMethod[]
+  notifications Notification[]
+  wishlist     Wishlist[]
+  recentlyViewed RecentlyViewed[]
+  reviews      ProductReview[]
 }

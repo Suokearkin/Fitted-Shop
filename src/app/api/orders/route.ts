@@ -76,6 +76,14 @@ export async function POST(req: NextRequest) {
       estimatedDelivery,
     })
 
+    const trackingJson = JSON.stringify([
+      { status: 'CONFIRMED', label: 'Order Confirmed', at: new Date().toISOString(), done: true },
+      { status: 'PREPARING', label: 'Preparing', at: null, done: false },
+      { status: 'PACKED', label: 'Packed', at: null, done: false },
+      { status: 'SHIPPED', label: 'Shipped', at: null, done: false },
+      { status: 'DELIVERED', label: 'Delivered', at: null, done: false },
+    ])
+
     const order = await db.order.create({
       data: {
         email,
@@ -85,7 +93,7 @@ export async function POST(req: NextRequest) {
         zip: postalCode || zip || '',
         country: country || '',
         total,
-        status: 'PAID',
+        status: 'CONFIRMED',
         itemsJson: JSON.stringify(items),
         userId,
         phone: phone || null,
@@ -95,11 +103,24 @@ export async function POST(req: NextRequest) {
         discountAmount: discountAmount || 0,
         currency: currency || 'USD',
         metadataJson,
+        trackingJson,
+      },
+    })
+
+    // Create an order-confirmed notification
+    const sid = req.cookies.get(CART_COOKIE)?.value || ''
+    await db.notification.create({
+      data: {
+        userId,
+        sessionId: sid || null,
+        type: 'ORDER',
+        title: 'Order confirmed',
+        body: `Order #${order.id.slice(-8).toUpperCase()} — we're preparing your pieces.`,
+        link: 'orders',
       },
     })
 
     // Clear the cart (scoped to user if logged in, else session)
-    const sid = req.cookies.get(CART_COOKIE)?.value || ''
     if (userId) {
       await db.cartItem.deleteMany({ where: { userId } })
     } else if (sid) {

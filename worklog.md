@@ -194,3 +194,36 @@ Stage Summary:
 - Trust section + order confirmation page (success check, order #, payment status, est. delivery, track/continue)
 - All fields persisted to DB (new Order columns); cart cleared on order; works for guest + logged-in users
 - Browser-verified in light + dark, desktop + mobile, card + KHQR paths; lint clean, no runtime errors
+
+---
+Task ID: 13
+Agent: main (Z.ai Code)
+Task: Add professional shopping experiences & UX improvements (23 feature areas)
+
+Work Log:
+- Extended Prisma schema: Product (compareAtPrice, collection, material, care, modelInfo, bestSeller, trending, newArrival, stockQty), Wishlist, RecentlyViewed, ProductReview, Address, PaymentMethod, Notification, HelpArticle models with relations; pushed schema + seeded 6 products (with new fields), 4 reviews, 12 help articles
+- Created src/lib/currency.ts (USD/KHR dual currency), updated src/lib/types.ts (full Product/CartItem/Review/Address/PaymentMethod/Notification/OrderItem types + wishlist/compare/account/orders/help ViewKeys)
+- Built 8 new API routes: /api/wishlist (GET/POST/DELETE toggle), /api/reviews (GET/POST/PATCH helpful vote + product rating recalc), /api/recently-viewed (GET/POST, keeps 8), /api/notifications (GET/POST/PATCH/DELETE), /api/addresses (CRUD), /api/payment-methods (CRUD), /api/help (GET by category), /api/orders/user (user's orders)
+- Updated /api/products (collection/sort/ids filters), /api/orders POST (status CONFIRMED + trackingJson timeline + notification creation)
+- Created src/components/ui-primitives.tsx: Skeleton, ProductCardSkeleton, ProductGridSkeleton, EmptyState (illustration+message+action), ColorDot, StockIndicator, colorHex helper + shimmer keyframe in globals.css
+- Created src/components/wishlist-provider.tsx (ids/count/toggle/has) + src/hooks/use-recently-viewed.ts (localStorage + backend sync)
+- Replaced basic search with src/components/search-overlay.tsx: 2-col overlay, recent searches (localStorage), trending, popular categories, live results with color dots, instant product preview pane (desktop), empty + no-results states
+- Enhanced src/components/product-card.tsx: NEW/LIMITED/SALE badges + discount %, hover image swap, wishlist heart (toggle, persistent), Quick Add button (hover-reveal), color dots, rating, stock indicator (Only X left/In stock/Sold out), sale strikethrough — fixed nested-button React error by using div+role=button wrapper
+- Rewrote src/components/views/product-view.tsx: hover-zoom gallery, thumbnail nav, color/size selectors, qty + stock, ADD TO CART + BUY IT NOW + wishlist + share, shipping trust badges, tabbed info (Details/Material & Care/Shipping & Returns/Size & Fit), reviews section, recently viewed, related products
+- Created src/components/size-guide-modal.tsx: height/weight inputs → size recommendation, fit explanation, body measurements table (chest/length/shoulder/sleeve) with highlighted recommended row
+- Created src/components/reviews-section.tsx: rating summary + breakdown bars, write-a-review form (rating/title/body/size feedback/comfort/material), verified badge, helpful votes, skeleton loading
+- Rewrote src/components/views/collection-view.tsx: section chips (All/New Arrival/Best Seller/Trending/Limited Drop), advanced filter panel (category/collection/price slider/in-stock/color dots/size buttons), sort (featured/price/best-selling/rating/new), skeleton loading, empty state
+- Created src/components/views/wishlist-view.tsx (grid + empty state + move-to-cart via quick-add), compare-view.tsx (side-by-side table: price/category/collection/fit/material/colors/sizes/rating/stock + useCompare hook), account-view.tsx (8-section dashboard + sign out), orders-view.tsx (expandable orders with 5-step tracking timeline CONFIRMED→PREPARING→PACKED→SHIPPED→DELIVERED + items + estimated delivery), help-view.tsx (6 category cards + accordion articles + Contact Support/Live Chat/Customer Service Hours sidebar)
+- Created src/components/notifications-drawer.tsx: slide-in drawer with type icons (ORDER/SHIPPING/PROMO/RESTOCK/DROP), mark-all-read, delete, unread dot
+- Enhanced src/components/site-header.tsx: added Wishlist icon (with count badge), Notifications icon (with dot), expanded account dropdown (Dashboard/Orders/Wishlist/Sign out)
+- Enhanced src/components/site-footer.tsx: 5 columns (Shop/Collections/Company/Help Center/Policies) + contact info (email/address) + social + newsletter + copyright
+- Updated src/app/page.tsx: wrapped in WishlistProvider, wired SearchOverlay/NotificationsDrawer/Account/Orders/Wishlist/Compare/Help views, recently-viewed fetch on product view, auth-open custom event listener
+- Verified with Agent Browser: home renders with all sections, product cards show badges/colors/rating/stock + hover wishlist+Quick Add, search overlay (trending/categories/results/preview), wishlist toggle works (count badge updates), product detail (gallery zoom/tabs/size guide modal/reviews/related/recently viewed), collection (section chips/advanced filters/sort/skeleton), account dashboard (8 sections), orders (empty state + tracking timeline), notifications drawer, help center (categories/articles/contact/hours), dark mode (matte black, no glow), login flow fixed (nested-button React error resolved)
+- VLM confirmed: product cards premium with badges/colors/ratings/sale pricing; dark mode matte black with thin borders, no neon
+- ESLint: 0 errors/warnings; only harmless JWE decryption warning (stale session cookies after secret rotation)
+
+Stage Summary:
+- 23 feature areas delivered while preserving FITTED® visual identity (flat premium, no glow/glassmorphism)
+- Smart search overlay, wishlist (provider+view+header badge), enhanced cart drawer, improved product cards (badges/quick-add/colors/stock/wishlist), professional product detail (zoom/tabs/size guide/reviews/recently viewed/related/share), intelligent size guide modal, recently viewed, account dashboard (8 sections), order tracking timeline, product reviews (ratings/breakdown/votes/verified), advanced filters (category/collection/price/color/size/availability/sort), product comparison, better collection (section chips), notifications center + drawer, professional footer (5 columns+contact), beautiful empty states, skeleton loading, premium dark mode, micro-interactions
+- All APIs auth-aware (user/session scoping); works for guest + logged-in
+- Browser-verified in light + dark; lint clean; dev server stable

@@ -8,16 +8,25 @@ export interface Product {
   slug: string
   description: string
   price: number
+  compareAtPrice: number | null
   category: ProductCategory
+  collection: string | null
   fit: ProductFit
+  material: string | null
+  care: string | null
+  modelInfo: string | null
   colors: string[]
   sizes: string[]
   images: string[]
   badge: string | null
   rating: number
   reviews: number
+  bestSeller: boolean
+  trending: boolean
+  newArrival: boolean
   featured: boolean
   inStock: boolean
+  stockQty: number
 }
 
 export interface CartItem {
@@ -26,6 +35,68 @@ export interface CartItem {
   color: string
   qty: number
   product: Product
+}
+
+export interface Review {
+  id: string
+  authorName: string
+  rating: number
+  title: string
+  body: string
+  sizeFeedback: string | null
+  comfort: number | null
+  material: number | null
+  verified: boolean
+  helpful: number
+  imagesJson: string | null
+  createdAt: string
+}
+
+export interface AddressItem {
+  id: string
+  label: string
+  fullName: string
+  phone: string
+  country: string
+  province: string
+  district: string
+  commune: string
+  street: string
+  postalCode: string | null
+  isDefault: boolean
+}
+
+export interface PaymentMethodItem {
+  id: string
+  brand: string
+  last4: string
+  holder: string
+  expiry: string
+  isDefault: boolean
+}
+
+export interface NotificationItem {
+  id: string
+  type: string
+  title: string
+  body: string
+  read: boolean
+  link: string | null
+  createdAt: string
+}
+
+export interface OrderItem {
+  id: string
+  email: string
+  fullName: string
+  total: number
+  status: string
+  itemsJson: string
+  paymentMethod: string | null
+  deliveryMethod: string | null
+  currency: string
+  createdAt: string
+  estimatedDelivery?: string
 }
 
 export type ViewKey =
@@ -37,11 +108,17 @@ export type ViewKey =
   | 'product'
   | 'checkout'
   | 'confirmation'
+  | 'wishlist'
+  | 'compare'
+  | 'account'
+  | 'orders'
+  | 'help'
 
 export interface NavState {
   view: ViewKey
   productSlug?: string
   category?: string
+  collection?: string
 }
 
 export interface CompletedOrder {

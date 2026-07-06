@@ -3,12 +3,13 @@
 import * as React from 'react'
 import Link from 'next/link'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Menu, Search, ShoppingBag, User, Sun, Moon, X, LogOut, ChevronDown } from 'lucide-react'
+import { Menu, Search, ShoppingBag, User, Sun, Moon, X, LogOut, ChevronDown, Heart, Bell, Package, LayoutGrid } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import { useSession, signOut } from 'next-auth/react'
 import { toast } from 'sonner'
 import { Switch } from '@/components/ui/switch'
 import { useCart } from '@/components/cart-provider'
+import { useWishlist } from '@/components/wishlist-provider'
 import type { NavState, ViewKey } from '@/lib/types'
 
 const NAV_ITEMS: { label: string; view: ViewKey }[] = [
@@ -25,10 +26,12 @@ interface HeaderProps {
   onOpenCart: () => void
   onOpenSearch: () => void
   onOpenAuth: (mode: 'login' | 'signup') => void
+  onOpenNotifications: () => void
 }
 
-export function SiteHeader({ nav, onNavigate, onOpenCart, onOpenSearch, onOpenAuth }: HeaderProps) {
+export function SiteHeader({ nav, onNavigate, onOpenCart, onOpenSearch, onOpenAuth, onOpenNotifications }: HeaderProps) {
   const { count } = useCart()
+  const { count: wishlistCount } = useWishlist()
   const { theme, setTheme } = useTheme()
   const { data: session, status } = useSession()
   const [mobileOpen, setMobileOpen] = React.useState(false)
@@ -141,6 +144,30 @@ export function SiteHeader({ nav, onNavigate, onOpenCart, onOpenSearch, onOpenAu
             <Moon className="h-[18px] w-[18px] hidden dark:block" />
           </button>
 
+          {/* Wishlist */}
+          <button
+            onClick={() => onNavigate('wishlist')}
+            className="relative p-2 rounded-full hover:bg-muted transition-colors"
+            aria-label="Wishlist"
+          >
+            <Heart className="h-[18px] w-[18px]" />
+            {wishlistCount > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 h-4 min-w-4 px-1 rounded-full bg-foreground text-background text-[10px] font-bold flex items-center justify-center">
+                {wishlistCount}
+              </span>
+            )}
+          </button>
+
+          {/* Notifications */}
+          <button
+            onClick={onOpenNotifications}
+            className="relative p-2 rounded-full hover:bg-muted transition-colors hidden sm:inline-flex"
+            aria-label="Notifications"
+          >
+            <Bell className="h-[18px] w-[18px]" />
+            <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-brand-accent" />
+          </button>
+
           {/* Account / Login */}
           {status === 'authenticated' && session?.user ? (
             <div className="relative" ref={userMenuRef}>
@@ -161,19 +188,38 @@ export function SiteHeader({ nav, onNavigate, onOpenCart, onOpenSearch, onOpenAu
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -8 }}
                     transition={{ duration: 0.15 }}
-                    className="absolute right-0 top-full mt-2 w-56 bg-background border border-border shadow-xl py-2"
+                    className="absolute right-0 top-full mt-2 w-60 bg-background border border-border shadow-xl py-2"
                   >
                     <div className="px-4 py-2 border-b border-border">
                       <p className="text-sm font-semibold truncate">{userName}</p>
                       <p className="text-xs text-muted-foreground truncate">{session.user.email}</p>
                     </div>
                     <button
-                      onClick={handleSignOut}
-                      className="w-full flex items-center gap-2 px-4 py-2.5 text-sm hover:bg-muted transition-colors text-left"
+                      onClick={() => { onNavigate('account'); setUserMenuOpen(false) }}
+                      className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm hover:bg-muted transition-colors text-left"
                     >
-                      <LogOut className="h-4 w-4" />
-                      Sign out
+                      <LayoutGrid className="h-4 w-4" /> Dashboard
                     </button>
+                    <button
+                      onClick={() => { onNavigate('orders'); setUserMenuOpen(false) }}
+                      className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm hover:bg-muted transition-colors text-left"
+                    >
+                      <Package className="h-4 w-4" /> Orders
+                    </button>
+                    <button
+                      onClick={() => { onNavigate('wishlist'); setUserMenuOpen(false) }}
+                      className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm hover:bg-muted transition-colors text-left"
+                    >
+                      <Heart className="h-4 w-4" /> Wishlist
+                    </button>
+                    <div className="border-t border-border mt-1 pt-1">
+                      <button
+                        onClick={handleSignOut}
+                        className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm hover:bg-muted transition-colors text-left"
+                      >
+                        <LogOut className="h-4 w-4" /> Sign out
+                      </button>
+                    </div>
                   </motion.div>
                 )}
               </AnimatePresence>

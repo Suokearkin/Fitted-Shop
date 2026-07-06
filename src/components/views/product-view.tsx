@@ -1,7 +1,7 @@
 'use client'
 
 import * as React from 'react'
-import { motion } from 'framer-motion'
+import { motion, AnimatePresence } from 'framer-motion'
 import {
   Star,
   Truck,
@@ -13,17 +13,29 @@ import {
   ShoppingBag,
   Zap,
   Check,
+  Heart,
+  Share2,
+  Ruler,
+  Scissors,
+  Shirt,
+  Info,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { ProductCard } from '@/components/product-card'
+import { SizeGuideModal } from '@/components/size-guide-modal'
+import { ReviewsSection } from '@/components/reviews-section'
 import { useCart } from '@/components/cart-provider'
+import { useWishlist } from '@/components/wishlist-provider'
+import { useRecentlyViewed } from '@/hooks/use-recently-viewed'
 import type { Product, ViewKey } from '@/lib/types'
 import { formatPrice, fitLabel } from '@/lib/format'
+import { ColorDot, StockIndicator } from '@/components/ui-primitives'
 
 interface ProductViewProps {
   product: Product
   related: Product[]
+  recentlyViewed: Product[]
   onOpenProduct: (slug: string) => void
   onNavigate: (view: ViewKey) => void
   onOpenCart: () => void
@@ -35,9 +47,13 @@ const FIT_TABS: { key: Product['fit']; label: string; male: string; female: stri
   { key: 'BAGGY', label: 'Baggy', male: 'Male: 188cm 6\'1" | Size: S', female: 'Female: 165cm 5\'5" | Size: XS' },
 ]
 
+const TABS = ['Details', 'Material & Care', 'Shipping & Returns', 'Size & Fit'] as const
+type Tab = (typeof TABS)[number]
+
 export function ProductView({
   product,
   related,
+  recentlyViewed,
   onOpenProduct,
   onNavigate,
   onOpenCart,
@@ -48,7 +64,14 @@ export function ProductView({
   const [qty, setQty] = React.useState(1)
   const [activeFit, setActiveFit] = React.useState<Product['fit']>(product.fit)
   const [adding, setAdding] = React.useState(false)
+  const [zoom, setZoom] = React.useState(false)
+  const [zoomPos, setZoomPos] = React.useState({ x: 50, y: 50 })
+  const [sizeGuideOpen, setSizeGuideOpen] = React.useState(false)
+  const [tab, setTab] = React.useState<Tab>('Details')
   const { add } = useCart()
+  const { toggle: toggleWishlist, has: hasWishlist } = useWishlist()
+  const { addView } = useRecentlyViewed()
+  const imgRef = React.useRef<HTMLDivElement>(null)
 
   React.useEffect(() => {
     setActiveImg(0)
@@ -56,7 +79,9 @@ export function ProductView({
     setColor(product.colors[0] || '')
     setQty(1)
     setActiveFit(product.fit)
-  }, [product.id, product.colors])
+    setTab('Details')
+    addView(product.id)
+  }, [product.id, product.colors, product.fit, addView])
 
   async function handleAddToCart(buyNow = false) {
     if (!size) {
@@ -80,20 +105,41 @@ export function ProductView({
     }
   }
 
+  async function handleWishlist() {
+    await toggleWishlist(product.id)
+    toast.success(hasWishlist(product.id) ? 'Removed from wishlist' : 'Added to wishlist')
+  }
+
+  function handleShare() {
+    const url = window.location.href
+    if (navigator.share) {
+      navigator.share({ title: product.name, url }).catch(() => {})
+    } else {
+      navigator.clipboard?.writeText(url)
+      toast.success('Link copied')
+    }
+  }
+
+  function handleZoomMove(e: React.MouseEvent) {
+    if (!imgRef.current) return
+    const rect = imgRef.current.getBoundingClientRect()
+    const x = ((e.clientX - rect.left) / rect.width) * 100
+    const y = ((e.clientY - rect.top) / rect.height) * 100
+    setZoomPos({ x, y })
+  }
+
   const fitData = FIT_TABS.find((f) => f.key === activeFit) || FIT_TABS[1]
+  const onSale = product.compareAtPrice && product.compareAtPrice > product.price
+  const wishlisted = hasWishlist(product.id)
 
   return (
     <div className="animate-fade-in">
       {/* Breadcrumb */}
       <div className="border-b border-border">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-3 flex items-center gap-2 text-xs tracking-ultra text-muted-foreground">
-          <button onClick={() => onNavigate('home')} className="hover:text-foreground">
-            HOME
-          </button>
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-3 flex items-center gap-2 text-xs tracking-[0.1em] uppercase text-muted-foreground">
+          <button onClick={() => onNavigate('home')} className="hover:text-foreground">HOME</button>
           <span>/</span>
-          <button onClick={() => onNavigate('collection')} className="hover:text-foreground">
-            COLLECTION
-          </button>
+          <button onClick={() => onNavigate('collection')} className="hover:text-foreground">COLLECTION</button>
           <span>/</span>
           <span className="text-foreground">{product.name}</span>
         </div>
@@ -110,16 +156,26 @@ export function ProductView({
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 transition={{ duration: 0.3 }}
-                className="relative aspect-square overflow-hidden bg-muted"
+                ref={imgRef}
+                onMouseEnter={() => setZoom(true)}
+                onMouseLeave={() => setZoom(false)}
+                onMouseMove={handleZoomMove}
+                className="relative aspect-square overflow-hidden bg-muted cursor-zoom-in"
               >
                 <img
                   src={product.images[activeImg]}
                   alt={product.name}
-                  className="h-full w-full object-cover"
+                  className="h-full w-full object-cover transition-transform duration-200"
+                  style={zoom ? { transformOrigin: `${zoomPos.x}% ${zoomPos.y}%`, transform: 'scale(1.8)' } : undefined}
                 />
                 {product.badge && (
-                  <span className="absolute top-4 left-4 px-2.5 py-1 text-[10px] tracking-ultra font-bold bg-foreground text-background">
+                  <span className="absolute top-4 left-4 px-2.5 py-1 text-[10px] tracking-[0.1em] font-bold bg-foreground text-background">
                     {product.badge}
+                  </span>
+                )}
+                {onSale && (
+                  <span className="absolute top-4 left-4 mt-7 px-2.5 py-1 text-[10px] tracking-[0.1em] font-bold bg-brand-accent text-black">
+                    SALE
                   </span>
                 )}
               </motion.div>
@@ -130,7 +186,7 @@ export function ProductView({
                       key={i}
                       onClick={() => setActiveImg(i)}
                       className={`aspect-square overflow-hidden bg-muted border-2 transition-colors ${
-                        activeImg === i ? 'border-foreground' : 'border-transparent'
+                        activeImg === i ? 'border-foreground' : 'border-transparent hover:border-foreground/40'
                       }`}
                     >
                       <img src={img} alt={`${product.name} ${i + 1}`} className="h-full w-full object-cover" />
@@ -138,13 +194,19 @@ export function ProductView({
                   ))}
                 </div>
               )}
+              <p className="mt-2 text-[11px] text-muted-foreground text-center">Hover to zoom</p>
             </div>
 
             {/* Info */}
             <div>
-              <p className="text-xs tracking-ultra text-muted-foreground mb-2">
-                {product.category}
-              </p>
+              <div className="flex items-center gap-2 mb-2">
+                <p className="text-xs tracking-[0.1em] uppercase text-muted-foreground">{product.category}</p>
+                {product.collection && (
+                  <span className="text-[10px] tracking-[0.1em] uppercase px-2 py-0.5 border border-border">
+                    {product.collection}
+                  </span>
+                )}
+              </div>
               <h1 className="text-3xl sm:text-4xl font-black tracking-tight">{product.name}</h1>
               <div className="mt-3 flex items-center gap-3">
                 <div className="flex items-center gap-1">
@@ -152,29 +214,34 @@ export function ProductView({
                     <Star
                       key={i}
                       className={`h-3.5 w-3.5 ${
-                        i < Math.round(product.rating)
-                          ? 'fill-foreground text-foreground'
-                          : 'text-muted-foreground'
+                        i < Math.round(product.rating) ? 'fill-foreground text-foreground' : 'text-muted-foreground'
                       }`}
                     />
                   ))}
                 </div>
-                <span className="text-xs text-muted-foreground">
+                <button
+                  onClick={() => document.getElementById('reviews')?.scrollIntoView({ behavior: 'smooth' })}
+                  className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-4"
+                >
                   {product.rating.toFixed(1)} · {product.reviews} reviews
-                </span>
+                </button>
               </div>
-              <p className="mt-5 text-3xl font-black tracking-tight">{formatPrice(product.price)}</p>
 
-              <p className="mt-5 text-sm text-muted-foreground leading-relaxed">
-                {product.description}
-              </p>
+              <div className="mt-5 flex items-baseline gap-3">
+                <p className="text-3xl font-black tracking-tight">{formatPrice(product.price)}</p>
+                {onSale && (
+                  <p className="text-lg text-muted-foreground line-through">{formatPrice(product.compareAtPrice!)}</p>
+                )}
+              </div>
+
+              <p className="mt-5 text-sm text-muted-foreground leading-relaxed">{product.description}</p>
 
               {/* Colors */}
               <div className="mt-6">
-                <p className="text-xs tracking-ultra text-muted-foreground mb-2">
+                <p className="text-xs tracking-[0.1em] uppercase text-muted-foreground mb-2">
                   COLOR: {color && <span className="text-foreground">{color}</span>}
                 </p>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2.5">
                   {product.colors.map((c) => (
                     <button
                       key={c}
@@ -183,13 +250,14 @@ export function ProductView({
                       title={c}
                       aria-label={`Select color ${c}`}
                       aria-pressed={color === c}
-                      className={`relative h-8 w-8 rounded-full transition-all ${
+                      className={`relative rounded-full transition-all ${
                         color === c
                           ? 'ring-2 ring-foreground ring-offset-2 ring-offset-background'
                           : 'ring-1 ring-border hover:ring-foreground/50'
                       }`}
-                      style={{ backgroundColor: colorHex(c) }}
-                    />
+                    >
+                      <ColorDot color={c} size={28} />
+                    </button>
                   ))}
                 </div>
               </div>
@@ -197,11 +265,14 @@ export function ProductView({
               {/* Size selector */}
               <div className="mt-6">
                 <div className="flex items-center justify-between mb-2">
-                  <p className="text-xs tracking-ultra text-muted-foreground">
+                  <p className="text-xs tracking-[0.1em] uppercase text-muted-foreground">
                     SIZE: {size && <span className="text-foreground">{size}</span>}
                   </p>
-                  <button className="text-xs tracking-ultra text-muted-foreground hover:text-foreground underline underline-offset-4">
-                    SIZE CHART
+                  <button
+                    onClick={() => setSizeGuideOpen(true)}
+                    className="flex items-center gap-1.5 text-xs tracking-[0.1em] uppercase text-muted-foreground hover:text-foreground underline underline-offset-4"
+                  >
+                    <Ruler className="h-3.5 w-3.5" /> SIZE GUIDE
                   </button>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -209,7 +280,7 @@ export function ProductView({
                     <button
                       key={s}
                       onClick={() => setSize(s)}
-                      className={`min-w-12 h-12 px-3 text-sm font-medium tracking-ultra border transition-all ${
+                      className={`min-w-12 h-12 px-3 text-sm font-medium tracking-[0.1em] border transition-all ${
                         size === s
                           ? 'bg-foreground text-background border-foreground'
                           : 'border-border hover:border-foreground'
@@ -223,45 +294,62 @@ export function ProductView({
 
               {/* Qty */}
               <div className="mt-6">
-                <p className="text-xs tracking-ultra text-muted-foreground mb-2">QUANTITY</p>
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-xs tracking-[0.1em] uppercase text-muted-foreground">QUANTITY</p>
+                  <StockIndicator qty={product.stockQty} />
+                </div>
                 <div className="inline-flex items-center border border-border">
-                  <button
-                    onClick={() => setQty(Math.max(1, qty - 1))}
-                    className="p-3 hover:bg-muted"
-                    aria-label="Decrease quantity"
-                  >
+                  <button onClick={() => setQty(Math.max(1, qty - 1))} className="p-3 hover:bg-muted" aria-label="Decrease quantity">
                     <Minus className="h-4 w-4" />
                   </button>
                   <span className="px-5 text-sm font-medium">{qty}</span>
-                  <button
-                    onClick={() => setQty(qty + 1)}
-                    className="p-3 hover:bg-muted"
-                    aria-label="Increase quantity"
-                  >
+                  <button onClick={() => setQty(qty + 1)} className="p-3 hover:bg-muted" aria-label="Increase quantity">
                     <Plus className="h-4 w-4" />
                   </button>
                 </div>
               </div>
 
               {/* CTAs */}
-              <div className="mt-7 space-y-3">
+              <div className="mt-7 flex gap-3">
                 <Button
                   onClick={() => handleAddToCart(true)}
-                  disabled={adding}
-                  className="w-full bg-foreground text-background hover:bg-foreground/90 tracking-ultra h-12"
+                  disabled={adding || !product.inStock}
+                  className="flex-1 bg-foreground text-background hover:bg-foreground/90 tracking-[0.1em] h-12"
                 >
                   <ShoppingBag className="mr-2 h-4 w-4" />
                   {adding ? 'ADDING…' : 'ADD TO CART'}
                 </Button>
                 <Button
                   onClick={() => handleAddToCart(true)}
-                  disabled={adding}
+                  disabled={adding || !product.inStock}
                   variant="outline"
-                  className="w-full tracking-ultra h-12"
+                  className="flex-1 tracking-[0.1em] h-12"
                 >
                   <Zap className="mr-2 h-4 w-4" />
                   BUY IT NOW
                 </Button>
+              </div>
+
+              {/* Wishlist + Share */}
+              <div className="mt-3 flex gap-3">
+                <button
+                  onClick={handleWishlist}
+                  className={`flex-1 flex h-11 items-center justify-center gap-2 border text-sm font-semibold uppercase tracking-[0.1em] transition-colors ${
+                    wishlisted
+                      ? 'border-foreground bg-foreground text-background'
+                      : 'border-border hover:border-foreground'
+                  }`}
+                >
+                  <Heart className={`h-4 w-4 ${wishlisted ? 'fill-current' : ''}`} />
+                  {wishlisted ? 'Wishlisted' : 'Add to Wishlist'}
+                </button>
+                <button
+                  onClick={handleShare}
+                  className="flex h-11 w-11 items-center justify-center border border-border hover:border-foreground transition-colors"
+                  aria-label="Share product"
+                >
+                  <Share2 className="h-4 w-4" />
+                </button>
               </div>
 
               {/* Shipping info */}
@@ -278,40 +366,97 @@ export function ProductView({
                 ))}
               </div>
 
-              {/* Fit recommendation */}
-              <div className="mt-7 border border-border p-5">
-                <p className="text-xs tracking-ultra font-semibold mb-3">FIT RECOMMENDATION</p>
-                <div className="flex gap-1 mb-4">
-                  {FIT_TABS.map((f) => (
+              {/* Tabs: Details / Material & Care / Shipping & Returns / Size & Fit */}
+              <div className="mt-8 border-t border-border pt-6">
+                <div className="flex gap-1 overflow-x-auto scrollbar-hidden -mx-1 px-1">
+                  {TABS.map((t) => (
                     <button
-                      key={f.key}
-                      onClick={() => setActiveFit(f.key)}
-                      className={`flex-1 px-3 py-2 text-xs tracking-ultra font-medium border transition-colors ${
-                        activeFit === f.key
-                          ? 'bg-foreground text-background border-foreground'
-                          : 'border-border text-muted-foreground hover:text-foreground'
+                      key={t}
+                      onClick={() => setTab(t)}
+                      className={`whitespace-nowrap px-3 py-2 text-xs tracking-[0.1em] uppercase font-medium border-b-2 transition-colors ${
+                        tab === t ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
                       }`}
                     >
-                      {f.label.toUpperCase()}
+                      {t}
                     </button>
                   ))}
                 </div>
-                <div className="space-y-1.5 text-xs text-muted-foreground">
-                  <p className="flex items-center gap-2">
-                    <Check className="h-3 w-3" /> {fitData.male}
-                  </p>
-                  <p className="flex items-center gap-2">
-                    <Check className="h-3 w-3" /> {fitData.female}
-                  </p>
+                <div className="mt-4 text-sm text-muted-foreground leading-relaxed space-y-2">
+                  {tab === 'Details' && (
+                    <>
+                      <p>{product.description}</p>
+                      {product.modelInfo && (
+                        <p className="flex items-center gap-2 pt-2"><Info className="h-4 w-4" /> {product.modelInfo}</p>
+                      )}
+                    </>
+                  )}
+                  {tab === 'Material & Care' && (
+                    <>
+                      {product.material && (
+                        <p className="flex items-center gap-2"><Shirt className="h-4 w-4" /> <strong className="text-foreground">Material:</strong> {product.material}</p>
+                      )}
+                      {product.care && (
+                        <p className="flex items-center gap-2"><Scissors className="h-4 w-4" /> <strong className="text-foreground">Care:</strong> {product.care}</p>
+                      )}
+                    </>
+                  )}
+                  {tab === 'Shipping & Returns' && (
+                    <>
+                      <p>Standard delivery 3–5 business days. Express 1–2 business days. Free shipping on orders over $99.</p>
+                      <p>Returns accepted within 14 days. Items must be unworn with tags attached. Sale items are final sale.</p>
+                    </>
+                  )}
+                  {tab === 'Size & Fit' && (
+                    <>
+                      <p>This piece fits <strong className="text-foreground">{fitLabel(product.fit)}</strong>.</p>
+                      <div className="flex gap-1 my-3">
+                        {FIT_TABS.map((f) => (
+                          <button
+                            key={f.key}
+                            onClick={() => setActiveFit(f.key)}
+                            className={`flex-1 px-3 py-2 text-xs tracking-[0.1em] font-medium border transition-colors ${
+                              activeFit === f.key ? 'bg-foreground text-background border-foreground' : 'border-border text-muted-foreground hover:text-foreground'
+                            }`}
+                          >
+                            {f.label.toUpperCase()}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="flex items-center gap-2 text-xs"><Check className="h-3 w-3" /> {fitData.male}</p>
+                      <p className="flex items-center gap-2 text-xs"><Check className="h-3 w-3" /> {fitData.female}</p>
+                      <button
+                        onClick={() => setSizeGuideOpen(true)}
+                        className="mt-3 inline-flex items-center gap-1.5 text-xs tracking-[0.1em] uppercase font-semibold underline underline-offset-4"
+                      >
+                        <Ruler className="h-3.5 w-3.5" /> Open Size Guide
+                      </button>
+                    </>
+                  )}
                 </div>
-                <p className="mt-3 text-xs text-muted-foreground">
-                  This piece fits <span className="text-foreground font-medium">{fitLabel(product.fit)}</span>.
-                </p>
               </div>
             </div>
           </div>
         </div>
       </section>
+
+      {/* Reviews */}
+      <div id="reviews">
+        <ReviewsSection productId={product.id} productSlug={product.slug} rating={product.rating} reviewCount={product.reviews} />
+      </div>
+
+      {/* Recently viewed */}
+      {recentlyViewed.length > 0 && (
+        <section className="border-t border-border py-16">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <h2 className="text-2xl sm:text-3xl font-black tracking-tight mb-8">Recently Viewed</h2>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+              {recentlyViewed.filter((p) => p.id !== product.id).slice(0, 4).map((p, i) => (
+                <ProductCard key={p.id} product={p} index={i} onOpen={onOpenProduct} />
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Related */}
       {related.length > 0 && (
@@ -319,16 +464,15 @@ export function ProductView({
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="flex items-end justify-between mb-10">
               <div>
-                <p className="text-xs tracking-ultra text-muted-foreground mb-2">YOU MAY ALSO LIKE</p>
+                <p className="text-xs tracking-[0.1em] uppercase text-muted-foreground mb-2">YOU MAY ALSO LIKE</p>
                 <h2 className="text-3xl sm:text-4xl font-black tracking-tight">COMPLETE THE LOOK</h2>
               </div>
               <Button
                 variant="ghost"
                 onClick={() => onNavigate('collection')}
-                className="tracking-ultra hidden sm:inline-flex"
+                className="tracking-[0.1em] hidden sm:inline-flex"
               >
-                <ChevronLeft className="mr-2 h-4 w-4 rotate-180" />
-                VIEW ALL
+                <ChevronLeft className="mr-2 h-4 w-4 rotate-180" /> VIEW ALL
               </Button>
             </div>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
@@ -339,20 +483,8 @@ export function ProductView({
           </div>
         </section>
       )}
+
+      <SizeGuideModal open={sizeGuideOpen} onClose={() => setSizeGuideOpen(false)} fit={product.fit} />
     </div>
   )
-}
-
-function colorHex(name: string): string {
-  const map: Record<string, string> = {
-    Black: '#0a0a0a',
-    Charcoal: '#2b2b2b',
-    'Off-White': '#f3efe7',
-    Cream: '#efe8d8',
-    Sand: '#d4c4a4',
-    Olive: '#5a5c3a',
-    Slate: '#4a4e57',
-    White: '#ffffff',
-  }
-  return map[name] || '#999999'
 }
