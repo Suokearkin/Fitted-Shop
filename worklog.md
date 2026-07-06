@@ -110,3 +110,39 @@ Stage Summary:
 - Color selection on product page: clickable swatches with selected ring state, color required for add-to-cart, stored in CartItem.color, displayed in cart drawer, included in order items JSON
 - All browser-verified end-to-end: signup → login → color+size selection → add to cart → checkout (prefilled) → order saved with userId+color → cart cleared
 - Lint clean, no runtime errors, dev server stable
+
+---
+Task ID: 11
+Agent: main (Z.ai Code)
+Task: Improve mobile navigation menu to a premium full-screen panel (no other site changes)
+
+Work Log:
+- Read current mobile drawer in site-header.tsx (narrow w-72 drawer with glassmorphism bg, small text, oversized theme button)
+- Replaced `import { Button }` with `import { Switch } from '@/components/ui/switch'` for the modern theme toggle
+- Added body scroll-lock effect (overflow hidden while mobileOpen)
+- Rewrote mobile drawer into a full-screen premium navigation panel:
+  - Full-screen (fixed inset-0), solid bg-white / dark:bg-[#111111] (no blur, no gradient, no glow)
+  - Top bar: FITTED® logo left, X close right, with env(safe-area-inset-top) padding
+  - Nav items: min-h 60px touch targets, text-2xl uppercase tracking-[0.12em], staggered fade-in-left cascade (0.04s stagger), active state = inverted pill (bg-black text-white in light / bg-white text-black in dark), inactive = muted 55% opacity
+  - Account: logged-out = two equal h-12 rounded-xl buttons (Sign In filled / Sign Up outline); logged-in = avatar + name/email + Sign out button
+  - Divider, then Appearance row with Switch component + Light/Dark label
+  - Social links: Instagram/TikTok/Facebook centered, uppercase tracking, subtle 40% opacity
+  - Footer: © FITTED 2026 centered
+  - Slide-from-left animation, 0.28s, ease [0.22,1,0.36,1] for both open and close
+  - Safe-area bottom padding via env()
+- Added `export const viewport` with viewportFit: 'cover' in layout.tsx so env(safe-area-inset-*) works on iOS notches
+- CRITICAL FIX: menu panel was rendering only 58px tall (header height) because <header> uses backdrop-blur-xl, and backdrop-filter creates a containing block that breaks position:fixed descendants. Moved the mobile menu OUTSIDE <header> (wrapped return in a fragment <>...</>) so fixed positioning is relative to the viewport. Verified panel now covers full 390×844 viewport.
+- Verified with Agent Browser (iPhone 14 device):
+  - Light mode: solid white bg, logo+X top bar, 5 nav items large uppercase well-spaced, HOME active = black pill white text, Sign In/Up buttons, Appearance switch (Light), social links, © FITTED 2026 — VLM confirmed all 9 criteria pass
+  - Dark mode: bg rgb(17,17,17)=#111111 matte black, HOME active = white pill black text, Sign In white bg, switch checked showing Dark — VLM confirmed all 8 criteria pass, nothing to fix
+  - Navigation: tapping COLLECTION navigated to collection page + closed menu; reopening showed COLLECTION as active (white pill) — active state updates correctly
+  - Close (X) closes the menu; Sign In button opens auth modal; theme Switch toggles light/dark
+- ESLint: 0 errors/warnings; dev log + browser console: no errors
+
+Stage Summary:
+- Mobile navigation redesigned as a premium full-screen panel per spec (Peacemaker/COS/Fear of God/Represent/ALD inspiration)
+- Only site-header.tsx + layout.tsx viewport meta changed — no other site redesign
+- Solid white/#111111 backgrounds, editorial uppercase typography, 60px touch targets, inverted active-state pills, modern Switch theme toggle, social links, © FITTED 2026 footer
+- Slide-from-left 0.28s smooth easing, safe-area insets respected, body scroll locked when open
+- Fixed the backdrop-filter containing-block bug by moving menu outside <header>
+- Browser-verified in both light and dark modes; VLM confirmed premium editorial feel

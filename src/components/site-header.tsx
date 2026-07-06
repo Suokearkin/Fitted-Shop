@@ -7,7 +7,7 @@ import { Menu, Search, ShoppingBag, User, Sun, Moon, X, LogOut, ChevronDown } fr
 import { useTheme } from 'next-themes'
 import { useSession, signOut } from 'next-auth/react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
 import { useCart } from '@/components/cart-provider'
 import type { NavState, ViewKey } from '@/lib/types'
 
@@ -54,6 +54,18 @@ export function SiteHeader({ nav, onNavigate, onOpenCart, onOpenSearch, onOpenAu
     return () => document.removeEventListener('mousedown', onClick)
   }, [])
 
+  // Lock body scroll while the mobile menu is open
+  React.useEffect(() => {
+    if (mobileOpen) {
+      document.body.style.overflow = 'hidden'
+    } else {
+      document.body.style.overflow = ''
+    }
+    return () => {
+      document.body.style.overflow = ''
+    }
+  }, [mobileOpen])
+
   function handleSignOut() {
     setUserMenuOpen(false)
     signOut({ redirect: false }).then(() => {
@@ -68,6 +80,7 @@ export function SiteHeader({ nav, onNavigate, onOpenCart, onOpenSearch, onOpenAu
   const userName = session?.user?.name || session?.user?.email?.split('@')[0] || 'Account'
 
   return (
+    <>
     <header
       className={`sticky top-0 z-50 w-full border-b border-border/60 bg-background/80 backdrop-blur-xl transition-all ${
         scrolled ? 'py-2' : 'py-3 sm:py-4'
@@ -189,117 +202,180 @@ export function SiteHeader({ nav, onNavigate, onOpenCart, onOpenSearch, onOpenAu
           </button>
         </div>
       </div>
+    </header>
 
-      {/* Mobile drawer */}
-      <AnimatePresence>
+    {/* Mobile full-screen menu — rendered outside <header> so the header's backdrop-filter doesn't create a containing block that would break position:fixed */}
+    <AnimatePresence>
         {mobileOpen && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="fixed inset-0 z-50 bg-black/50 md:hidden"
-              onClick={() => setMobileOpen(false)}
-            />
-            <motion.div
-              initial={{ x: '-100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '-100%' }}
-              transition={{ type: 'tween', duration: 0.3 }}
-              className="fixed left-0 top-0 z-50 h-full w-72 bg-background p-6 md:hidden flex flex-col"
+          <motion.div
+            initial={{ x: '-100%' }}
+            animate={{ x: 0 }}
+            exit={{ x: '-100%' }}
+            transition={{ type: 'tween', duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+            className="fixed inset-0 z-50 flex flex-col bg-white dark:bg-[#111111] md:hidden"
+          >
+            {/* Top bar: logo + close */}
+            <div
+              className="flex items-center justify-between px-6"
+              style={{
+                paddingTop: 'max(1.25rem, env(safe-area-inset-top))',
+                paddingBottom: '1.25rem',
+              }}
             >
-              <div className="flex items-center justify-between mb-8">
-                <span className="text-lg font-black tracking-tight">
-                  FITTED<sup className="text-[0.55em] align-super">®</sup>
-                </span>
-                <button onClick={() => setMobileOpen(false)} aria-label="Close menu">
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-              <nav className="flex flex-col gap-1">
-                {NAV_ITEMS.map((item) => (
+              <span className="text-xl font-black tracking-tight">
+                FITTED<sup className="text-[0.55em] align-super font-bold">®</sup>
+              </span>
+              <button
+                onClick={() => setMobileOpen(false)}
+                aria-label="Close menu"
+                className="-mr-2 p-2.5 hover:opacity-60 transition-opacity"
+              >
+                <X className="h-6 w-6" />
+              </button>
+            </div>
+
+            {/* Navigation */}
+            <nav className="flex-1 overflow-y-auto px-6 scrollbar-hidden">
+              <ul className="flex flex-col gap-1.5">
+                {NAV_ITEMS.map((item, index) => {
+                  const active = nav.view === item.view
+                  return (
+                    <motion.li
+                      key={item.view}
+                      initial={{ opacity: 0, x: -16 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{
+                        delay: 0.06 + index * 0.04,
+                        duration: 0.3,
+                        ease: [0.22, 1, 0.36, 1],
+                      }}
+                    >
+                      <button
+                        onClick={() => {
+                          onNavigate(item.view)
+                          setMobileOpen(false)
+                        }}
+                        className={`flex w-full items-center rounded-xl px-4 transition-colors ${
+                          active
+                            ? 'bg-black dark:bg-white'
+                            : 'hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
+                        }`}
+                        style={{ minHeight: '60px' }}
+                      >
+                        <span
+                          className={`text-2xl font-semibold uppercase tracking-[0.12em] transition-colors ${
+                            active
+                              ? 'text-white dark:text-black'
+                              : 'text-black/55 dark:text-white/55'
+                          }`
+                        }
+                        >
+                          {item.label}
+                        </span>
+                      </button>
+                    </motion.li>
+                  )
+                })}
+              </ul>
+            </nav>
+
+            {/* Bottom section */}
+            <div
+              className="space-y-5 px-6 pt-4"
+              style={{ paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom))' }}
+            >
+              {/* Account */}
+              {status === 'authenticated' && session?.user ? (
+                <div>
+                  <div className="mb-3 flex items-center gap-3">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-full bg-black text-sm font-bold uppercase text-white dark:bg-white dark:text-black">
+                      {userName.charAt(0)}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-black dark:text-white">
+                        {userName}
+                      </p>
+                      <p className="truncate text-xs text-black/40 dark:text-white/40">
+                        {session.user.email}
+                      </p>
+                    </div>
+                  </div>
                   <button
-                    key={item.view}
                     onClick={() => {
-                      onNavigate(item.view)
+                      handleSignOut()
                       setMobileOpen(false)
                     }}
-                    className={`text-left py-3 text-sm tracking-ultra font-medium border-b border-border/60 ${
-                      nav.view === item.view ? 'text-foreground' : 'text-muted-foreground'
-                    }`}
+                    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-black/15 text-sm font-semibold uppercase tracking-[0.1em] text-black transition-colors hover:bg-black/[0.03] dark:border-white/15 dark:text-white dark:hover:bg-white/[0.06]"
                   >
-                    {item.label}
+                    <LogOut className="h-4 w-4" />
+                    Sign out
                   </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    onClick={() => {
+                      onOpenAuth('login')
+                      setMobileOpen(false)
+                    }}
+                    className="flex h-12 items-center justify-center rounded-xl bg-black text-sm font-semibold uppercase tracking-[0.1em] text-white transition-opacity hover:opacity-90 dark:bg-white dark:text-black"
+                  >
+                    Sign In
+                  </button>
+                  <button
+                    onClick={() => {
+                      onOpenAuth('signup')
+                      setMobileOpen(false)
+                    }}
+                    className="flex h-12 items-center justify-center rounded-xl border border-black/15 text-sm font-semibold uppercase tracking-[0.1em] text-black transition-colors hover:bg-black/[0.03] dark:border-white/15 dark:text-white dark:hover:bg-white/[0.06]"
+                  >
+                    Sign Up
+                  </button>
+                </div>
+              )}
+
+              {/* Divider */}
+              <div className="h-px bg-black/[0.08] dark:bg-white/[0.1]" />
+
+              {/* Theme toggle */}
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium uppercase tracking-[0.1em] text-black/60 dark:text-white/60">
+                  Appearance
+                </span>
+                <div className="flex items-center gap-2.5">
+                  <span className="w-9 text-right text-xs uppercase tracking-[0.1em] text-black/40 dark:text-white/40">
+                    {theme === 'dark' ? 'Dark' : 'Light'}
+                  </span>
+                  <Switch
+                    checked={theme === 'dark'}
+                    onCheckedChange={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+                    aria-label="Toggle theme"
+                  />
+                </div>
+              </div>
+
+              {/* Social links */}
+              <div className="flex items-center justify-center gap-7 pt-1">
+                {['Instagram', 'TikTok', 'Facebook'].map((s) => (
+                  <a
+                    key={s}
+                    href="#"
+                    onClick={(e) => e.preventDefault()}
+                    className="text-[11px] uppercase tracking-[0.15em] text-black/40 transition-colors hover:text-black dark:text-white/40 dark:hover:text-white"
+                  >
+                    {s}
+                  </a>
                 ))}
-              </nav>
-
-              {/* Mobile auth section */}
-              <div className="mt-6 pt-6 border-t border-border">
-                {status === 'authenticated' && session?.user ? (
-                  <div>
-                    <div className="flex items-center gap-3 mb-4">
-                      <span className="h-9 w-9 rounded-full bg-foreground text-background text-xs font-bold flex items-center justify-center uppercase">
-                        {userName.charAt(0)}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold truncate">{userName}</p>
-                        <p className="text-xs text-muted-foreground truncate">{session.user.email}</p>
-                      </div>
-                    </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        handleSignOut()
-                        setMobileOpen(false)
-                      }}
-                      className="w-full"
-                    >
-                      <LogOut className="h-4 w-4 mr-2" />
-                      SIGN OUT
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="flex gap-2">
-                    <Button
-                      size="sm"
-                      onClick={() => {
-                        onOpenAuth('login')
-                        setMobileOpen(false)
-                      }}
-                      className="flex-1 bg-foreground text-background hover:bg-foreground/90"
-                    >
-                      SIGN IN
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        onOpenAuth('signup')
-                        setMobileOpen(false)
-                      }}
-                      className="flex-1"
-                    >
-                      SIGN UP
-                    </Button>
-                  </div>
-                )}
               </div>
 
-              <div className="mt-auto flex items-center gap-2 pt-6">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-                  className="flex-1"
-                >
-                  {theme === 'dark' ? 'LIGHT MODE' : 'DARK MODE'}
-                </Button>
-              </div>
-            </motion.div>
-          </>
+              {/* Footer */}
+              <p className="text-center text-[11px] uppercase tracking-[0.15em] text-black/35 dark:text-white/35">
+                © FITTED 2026
+              </p>
+            </div>
+          </motion.div>
         )}
       </AnimatePresence>
-    </header>
+    </>
   )
 }
