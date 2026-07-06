@@ -37,14 +37,17 @@ model Product {
 model CartItem {
   id        String   @id @default(cuid())
   sessionId String
+  userId    String?  // optional: when logged in, cart is tied to user
   productId String
   product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
   size      String
+  color     String   @default("")
   qty       Int      @default(1)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([sessionId])
+  @@index([userId])
 }
 
 model Order {
@@ -58,7 +61,12 @@ model Order {
   total      Float
   status     String   @default("PENDING") // PENDING, PAID, SHIPPED, DELIVERED
   itemsJson  String   // JSON snapshot of items
+  userId     String?  // optional: links to user when logged in
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   createdAt  DateTime @default(now())
+
+  @@index([userId])
+  @@index([email])
 }
 
 model NewsletterSubscriber {
@@ -74,4 +82,16 @@ model ContactMessage {
   subject   String
   message   String
   createdAt DateTime @default(now())
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String
+  password  String   // hashed with bcrypt
+  role      String   @default("CUSTOMER") // CUSTOMER, ADMIN
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  orders    Order[]
 }

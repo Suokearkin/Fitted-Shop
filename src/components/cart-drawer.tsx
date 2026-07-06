@@ -3,6 +3,7 @@
 import * as React from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, Plus, Minus, Trash2, ShoppingBag } from 'lucide-react'
+import { useSession } from 'next-auth/react'
 import { Button } from '@/components/ui/button'
 import { useCart } from '@/components/cart-provider'
 import { formatPrice } from '@/lib/format'
@@ -16,6 +17,7 @@ interface CartDrawerProps {
 
 export function CartDrawer({ open, onClose, onNavigate }: CartDrawerProps) {
   const { items, update, remove, loading } = useCart()
+  const { data: session } = useSession()
   const [checkoutOpen, setCheckoutOpen] = React.useState(false)
   const [submitting, setSubmitting] = React.useState(false)
   const [form, setForm] = React.useState({
@@ -26,6 +28,17 @@ export function CartDrawer({ open, onClose, onNavigate }: CartDrawerProps) {
     zip: '',
     country: '',
   })
+
+  // Prefill email + name when the user is signed in
+  React.useEffect(() => {
+    if (session?.user) {
+      setForm((f) => ({
+        ...f,
+        email: f.email || (session.user.email || ''),
+        fullName: f.fullName || (session.user.name || ''),
+      }))
+    }
+  }, [session])
 
   const subtotal = items.reduce((sum, i) => sum + i.qty * i.product.price, 0)
   const shipping = subtotal >= 99 || subtotal === 0 ? 0 : 8
@@ -45,6 +58,7 @@ export function CartDrawer({ open, onClose, onNavigate }: CartDrawerProps) {
           items: items.map((i) => ({
             name: i.product.name,
             size: i.size,
+            color: i.color,
             qty: i.qty,
             price: i.product.price,
           })),
@@ -178,9 +192,15 @@ export function CartDrawer({ open, onClose, onNavigate }: CartDrawerProps) {
                 >
                   {submitting ? 'PLACING ORDER…' : `PAY ${formatPrice(total)}`}
                 </Button>
-                <p className="text-[11px] text-muted-foreground mt-3 text-center">
-                  Demo checkout — no real payment processed.
-                </p>
+                {session?.user ? (
+                  <p className="text-[11px] text-muted-foreground mt-3 text-center">
+                    Signed in as {session.user.email} — order saved to your account.
+                  </p>
+                ) : (
+                  <p className="text-[11px] text-muted-foreground mt-3 text-center">
+                    Demo checkout — no real payment processed.
+                  </p>
+                )}
               </form>
             ) : items.length === 0 ? (
               /* Empty state */
@@ -220,7 +240,10 @@ export function CartDrawer({ open, onClose, onNavigate }: CartDrawerProps) {
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <p className="text-sm font-semibold truncate">{item.product.name}</p>
-                              <p className="text-xs text-muted-foreground mt-0.5">Size: {item.size}</p>
+                              <p className="text-xs text-muted-foreground mt-0.5">
+                                Size: {item.size}
+                                {item.color && <span> · Color: {item.color}</span>}
+                              </p>
                             </div>
                             <button
                               onClick={() => remove(item.id)}

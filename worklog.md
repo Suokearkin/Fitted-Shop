@@ -75,3 +75,38 @@ Stage Summary:
 - Full checkout flow with order persistence to DB
 - All interactions browser-verified end-to-end, lint clean, no runtime errors
 - Dev server running stably on port 3000 via setsid -f
+
+---
+Task ID: 10
+Agent: main (Z.ai Code)
+Task: Add color selection on product page + customer login/signup/sign-out (no admin)
+
+Work Log:
+- Updated Prisma schema: added User model (id/email/name/password/role/createdAt), added color + userId to CartItem, added userId to Order with relation to User
+- Pushed schema to SQLite, generated NEXTAUTH_SECRET in .env
+- Installed bcryptjs + @types/bcryptjs for password hashing
+- Created src/lib/auth.ts: NextAuth config with CredentialsProvider, bcrypt password verify, JWT session (30 days), jwt/session callbacks exposing id + role
+- Created app/api/auth/[...nextauth]/route.ts (NextAuth handler GET+POST)
+- Created app/api/auth/signup/route.ts: validates name/email/password (min 6 chars), checks duplicate email, hashes with bcrypt, creates CUSTOMER user
+- Rewrote app/api/cart/route.ts: auth-aware cart (userId when logged in, sessionId for guest), added color field to upsert key, added PUT method to merge guest cart into user cart on login, scoped PATCH/DELETE by user/session
+- Updated app/api/orders/route.ts: links order to logged-in user via userId, clears cart scoped by user or session
+- Created src/components/auth-session-provider.tsx: wraps app in next-auth SessionProvider
+- Updated layout.tsx: wrapped children in AuthSessionProvider
+- Created src/components/auth-modal.tsx: modal with SIGN IN / SIGN UP tabs, name/email/password fields with icons, calls /api/auth/signup then signIn('credentials'), triggers cart merge (PUT /api/cart) + 'fitted:auth-changed' event on success
+- Rewrote src/components/site-header.tsx: useSession hook, shows "Sign in" icon when logged out (opens auth modal), shows avatar with initial + chevron + dropdown (name, email, Sign out) when logged in; mobile drawer has SIGN IN/SIGN UP buttons or avatar + SIGN OUT; signOut calls next-auth signOut + dispatches auth-changed event
+- Updated src/components/cart-provider.tsx: add() now takes color param, CartLine includes color, listens for 'fitted:auth-changed' window event to refresh cart (handles login/logout/cart-merge)
+- Updated src/components/cart-drawer.tsx: useSession to prefill checkout email + fullName from session, items show "Size: X · Color: Y", checkout items include color, shows "Signed in as X — order saved to your account" when logged in
+- Updated src/components/views/product-view.tsx: added color state (defaults to first color), color swatches are now clickable buttons with ring-2 selected state + aria-pressed, ADD TO CART requires color + size, passes color to cart add(), toast shows "(Color, Size) added to cart"
+- Updated src/app/page.tsx: added authOpen/authMode state, wired onOpenAuth to header, rendered AuthModal
+- Verified with Agent Browser: signup creates user (Test Customer), login authenticates (Demo User, session API returns user+role), header shows Account menu with dropdown (name+email+Sign out), sign out returns to Sign in button, color selection on product page (3 colors with ring indicator), add to cart stores color in DB, cart drawer shows "Color: Black", checkout as logged-in user prefills email+name, order saved with userId + color in items, cart cleared after checkout
+- VLM confirmed: user menu shows name "Test Customer" + email + Sign out; cart drawer shows "Color: Black" + "Size: L"
+- ESLint: 0 errors, 0 warnings; dev log: no runtime errors
+
+Stage Summary:
+- Customer authentication fully working: signup (creates CUSTOMER user), login (NextAuth credentials + JWT), sign out
+- No admin UI — admin uses a different interface sharing the same backend (User.role field distinguishes CUSTOMER/ADMIN)
+- Guest cart auto-merges into user cart on login (PUT /api/cart)
+- Orders linked to userId when logged in, email+name prefilled in checkout
+- Color selection on product page: clickable swatches with selected ring state, color required for add-to-cart, stored in CartItem.color, displayed in cart drawer, included in order items JSON
+- All browser-verified end-to-end: signup → login → color+size selection → add to cart → checkout (prefilled) → order saved with userId+color → cart cleared
+- Lint clean, no runtime errors, dev server stable

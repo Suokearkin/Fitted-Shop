@@ -44,6 +44,7 @@ export function ProductView({
 }: ProductViewProps) {
   const [activeImg, setActiveImg] = React.useState(0)
   const [size, setSize] = React.useState<string>('')
+  const [color, setColor] = React.useState<string>('')
   const [qty, setQty] = React.useState(1)
   const [activeFit, setActiveFit] = React.useState<Product['fit']>(product.fit)
   const [adding, setAdding] = React.useState(false)
@@ -52,22 +53,27 @@ export function ProductView({
   React.useEffect(() => {
     setActiveImg(0)
     setSize('')
+    setColor(product.colors[0] || '')
     setQty(1)
     setActiveFit(product.fit)
-  }, [product.id])
+  }, [product.id, product.colors])
 
   async function handleAddToCart(buyNow = false) {
     if (!size) {
       toast.error('Please select a size')
       return
     }
+    if (!color) {
+      toast.error('Please select a color')
+      return
+    }
     setAdding(true)
     try {
-      await add(product.id, size, qty)
+      await add(product.id, size, color, qty)
       if (buyNow) {
         onOpenCart()
       } else {
-        toast.success(`${product.name} (${size}) added to cart`)
+        toast.success(`${product.name} (${color}, ${size}) added to cart`)
       }
     } finally {
       setAdding(false)
@@ -166,14 +172,22 @@ export function ProductView({
               {/* Colors */}
               <div className="mt-6">
                 <p className="text-xs tracking-ultra text-muted-foreground mb-2">
-                  COLOR: <span className="text-foreground">{product.colors[0]}</span>
+                  COLOR: {color && <span className="text-foreground">{color}</span>}
                 </p>
                 <div className="flex items-center gap-2">
                   {product.colors.map((c) => (
-                    <span
+                    <button
                       key={c}
+                      type="button"
+                      onClick={() => setColor(c)}
                       title={c}
-                      className="h-7 w-7 rounded-full border border-border cursor-default"
+                      aria-label={`Select color ${c}`}
+                      aria-pressed={color === c}
+                      className={`relative h-8 w-8 rounded-full transition-all ${
+                        color === c
+                          ? 'ring-2 ring-foreground ring-offset-2 ring-offset-background'
+                          : 'ring-1 ring-border hover:ring-foreground/50'
+                      }`}
                       style={{ backgroundColor: colorHex(c) }}
                     />
                   ))}

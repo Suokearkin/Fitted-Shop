@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { getServerSession } from 'next-auth'
 import { db } from '@/lib/db'
+import { authOptions } from '@/lib/auth'
+import { CART_COOKIE } from '@/lib/cart-session'
 
 export async function POST(req: NextRequest) {
   try {
@@ -10,13 +13,17 @@ export async function POST(req: NextRequest) {
       city: string
       zip: string
       country: string
-      items: Array<{ name: string; size: string; qty: number; price: number }>
+      items: Array<{ name: string; size: string; color?: string; qty: number; price: number }>
       total: number
     }
     const { email, fullName, address, city, zip, country, items, total } = body
     if (!email || !fullName || !items?.length) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
     }
+
+    const session = await getServerSession(authOptions)
+    const userId = (session?.user as { id?: string } | undefined)?.id || null
+
     const order = await db.order.create({
       data: {
         email,
@@ -28,12 +35,16 @@ export async function POST(req: NextRequest) {
         total,
         status: 'PAID',
         itemsJson: JSON.stringify(items),
+        userId,
       },
     })
-    // Clear the cart for this session
-    const sid = req.cookies.get('fitted_cart')?.value
-    if (sid) {
-      await db.cartItem.deleteMany({ where: { sessionId: sid } })
+
+    // Clear the cart (scoped to user if logged in, else session)
+    const sid = req.cookies.get(CART_COOKIE)?.value || ''
+    if (userId) {
+      await db.cartItem.deleteMany({ where: { userId } })
+    } else if (sid) {
+      await db.cartItem.deleteMany({ where: { sessionId: sid, userId: null } })
     }
     return NextResponse.json({ success: true, orderId: order.id })
   } catch (e) {

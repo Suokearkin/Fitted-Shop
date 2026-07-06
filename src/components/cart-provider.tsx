@@ -6,7 +6,7 @@ interface CartContextValue {
   count: number
   items: CartLine[]
   refresh: () => Promise<void>
-  add: (productId: string, size: string, qty?: number) => Promise<void>
+  add: (productId: string, size: string, color: string, qty?: number) => Promise<void>
   update: (id: string, qty: number) => Promise<void>
   remove: (id: string) => Promise<void>
   clear: () => Promise<void>
@@ -16,6 +16,7 @@ interface CartContextValue {
 export interface CartLine {
   id: string
   size: string
+  color: string
   qty: number
   product: {
     id: string
@@ -46,48 +47,57 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
-  const add = React.useCallback(async (productId: string, size: string, qty = 1) => {
-    setLoading(true)
-    try {
-      await fetch('/api/cart', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ productId, size, qty }),
-      })
-      await refresh()
-    } finally {
-      setLoading(false)
-    }
-  }, [refresh])
+  const add = React.useCallback(
+    async (productId: string, size: string, color: string, qty = 1) => {
+      setLoading(true)
+      try {
+        await fetch('/api/cart', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ productId, size, color, qty }),
+        })
+        await refresh()
+      } finally {
+        setLoading(false)
+      }
+    },
+    [refresh]
+  )
 
-  const update = React.useCallback(async (id: string, qty: number) => {
-    setLoading(true)
-    try {
-      await fetch('/api/cart', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ id, qty }),
-      })
-      await refresh()
-    } finally {
-      setLoading(false)
-    }
-  }, [refresh])
+  const update = React.useCallback(
+    async (id: string, qty: number) => {
+      setLoading(true)
+      try {
+        await fetch('/api/cart', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ id, qty }),
+        })
+        await refresh()
+      } finally {
+        setLoading(false)
+      }
+    },
+    [refresh]
+  )
 
-  const remove = React.useCallback(async (id: string) => {
-    setLoading(true)
-    try {
-      await fetch(`/api/cart?id=${id}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      })
-      await refresh()
-    } finally {
-      setLoading(false)
-    }
-  }, [refresh])
+  const remove = React.useCallback(
+    async (id: string) => {
+      setLoading(true)
+      try {
+        await fetch(`/api/cart?id=${id}`, {
+          method: 'DELETE',
+          credentials: 'include',
+        })
+        await refresh()
+      } finally {
+        setLoading(false)
+      }
+    },
+    [refresh]
+  )
 
   const clear = React.useCallback(async () => {
     setLoading(true)
@@ -101,6 +111,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   React.useEffect(() => {
     refresh()
+  }, [refresh])
+
+  // Listen for auth changes to re-fetch cart (after login/signup)
+  React.useEffect(() => {
+    const handler = () => refresh()
+    window.addEventListener('fitted:auth-changed', handler)
+    return () => window.removeEventListener('fitted:auth-changed', handler)
   }, [refresh])
 
   const count = items.reduce((sum, i) => sum + i.qty, 0)

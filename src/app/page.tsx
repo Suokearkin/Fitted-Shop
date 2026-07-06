@@ -6,6 +6,7 @@ import { SiteFooter } from '@/components/site-footer'
 import { CartDrawer } from '@/components/cart-drawer'
 import { CartProvider } from '@/components/cart-provider'
 import { SearchDialog } from '@/components/search-dialog'
+import { AuthModal } from '@/components/auth-modal'
 import { HomeView } from '@/components/views/home-view'
 import { CollectionView } from '@/components/views/collection-view'
 import { LookbookView } from '@/components/views/lookbook-view'
@@ -18,6 +19,8 @@ export default function Home() {
   const [nav, setNav] = React.useState<NavState>({ view: 'home' })
   const [cartOpen, setCartOpen] = React.useState(false)
   const [searchOpen, setSearchOpen] = React.useState(false)
+  const [authOpen, setAuthOpen] = React.useState(false)
+  const [authMode, setAuthMode] = React.useState<'login' | 'signup'>('login')
   const [products, setProducts] = React.useState<Product[]>([])
   const [activeProduct, setActiveProduct] = React.useState<Product | null>(null)
   const [loadingProduct, setLoadingProduct] = React.useState(false)
@@ -103,6 +106,10 @@ export default function Home() {
           onNavigate={handleNavigate}
           onOpenCart={() => setCartOpen(true)}
           onOpenSearch={() => setSearchOpen(true)}
+          onOpenAuth={(mode) => {
+            setAuthMode(mode)
+            setAuthOpen(true)
+          }}
         />
 
         <main className="flex-1">
@@ -157,6 +164,11 @@ export default function Home() {
           onClose={() => setSearchOpen(false)}
           onOpenProduct={handleOpenProduct}
           onNavigate={handleNavigate}
+        />
+        <AuthModal
+          open={authOpen}
+          onClose={() => setAuthOpen(false)}
+          initialMode={authMode}
         />
       </div>
     </CartProvider>

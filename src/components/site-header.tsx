@@ -3,8 +3,10 @@
 import * as React from 'react'
 import Link from 'next/link'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Menu, Search, ShoppingBag, User, Sun, Moon, X } from 'lucide-react'
+import { Menu, Search, ShoppingBag, User, Sun, Moon, X, LogOut, ChevronDown } from 'lucide-react'
 import { useTheme } from 'next-themes'
+import { useSession, signOut } from 'next-auth/react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useCart } from '@/components/cart-provider'
 import type { NavState, ViewKey } from '@/lib/types'
@@ -22,13 +24,17 @@ interface HeaderProps {
   onNavigate: (view: ViewKey) => void
   onOpenCart: () => void
   onOpenSearch: () => void
+  onOpenAuth: (mode: 'login' | 'signup') => void
 }
 
-export function SiteHeader({ nav, onNavigate, onOpenCart, onOpenSearch }: HeaderProps) {
+export function SiteHeader({ nav, onNavigate, onOpenCart, onOpenSearch, onOpenAuth }: HeaderProps) {
   const { count } = useCart()
   const { theme, setTheme } = useTheme()
+  const { data: session, status } = useSession()
   const [mobileOpen, setMobileOpen] = React.useState(false)
   const [scrolled, setScrolled] = React.useState(false)
+  const [userMenuOpen, setUserMenuOpen] = React.useState(false)
+  const userMenuRef = React.useRef<HTMLDivElement>(null)
 
   React.useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12)
@@ -36,6 +42,30 @@ export function SiteHeader({ nav, onNavigate, onOpenCart, onOpenSearch }: Header
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
+
+  // Close user menu on outside click
+  React.useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setUserMenuOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', onClick)
+    return () => document.removeEventListener('mousedown', onClick)
+  }, [])
+
+  function handleSignOut() {
+    setUserMenuOpen(false)
+    signOut({ redirect: false }).then(() => {
+      toast.success('Signed out')
+      // Refresh cart state for guest
+      setTimeout(() => {
+        window.dispatchEvent(new CustomEvent('fitted:auth-changed'))
+      }, 200)
+    })
+  }
+
+  const userName = session?.user?.name || session?.user?.email?.split('@')[0] || 'Account'
 
   return (
     <header
@@ -97,12 +127,54 @@ export function SiteHeader({ nav, onNavigate, onOpenCart, onOpenSearch }: Header
             <Sun className="h-[18px] w-[18px] dark:hidden" />
             <Moon className="h-[18px] w-[18px] hidden dark:block" />
           </button>
-          <button
-            className="p-2 rounded-full hover:bg-muted transition-colors hidden sm:inline-flex"
-            aria-label="Account"
-          >
-            <User className="h-[18px] w-[18px]" />
-          </button>
+
+          {/* Account / Login */}
+          {status === 'authenticated' && session?.user ? (
+            <div className="relative" ref={userMenuRef}>
+              <button
+                onClick={() => setUserMenuOpen((o) => !o)}
+                className="flex items-center gap-1.5 p-1.5 rounded-full hover:bg-muted transition-colors"
+                aria-label="Account menu"
+              >
+                <span className="h-6 w-6 rounded-full bg-foreground text-background text-[10px] font-bold flex items-center justify-center uppercase">
+                  {userName.charAt(0)}
+                </span>
+                <ChevronDown className="h-3 w-3 text-muted-foreground hidden sm:block" />
+              </button>
+              <AnimatePresence>
+                {userMenuOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ duration: 0.15 }}
+                    className="absolute right-0 top-full mt-2 w-56 bg-background border border-border shadow-xl py-2"
+                  >
+                    <div className="px-4 py-2 border-b border-border">
+                      <p className="text-sm font-semibold truncate">{userName}</p>
+                      <p className="text-xs text-muted-foreground truncate">{session.user.email}</p>
+                    </div>
+                    <button
+                      onClick={handleSignOut}
+                      className="w-full flex items-center gap-2 px-4 py-2.5 text-sm hover:bg-muted transition-colors text-left"
+                    >
+                      <LogOut className="h-4 w-4" />
+                      Sign out
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          ) : (
+            <button
+              onClick={() => onOpenAuth('login')}
+              className="p-2 rounded-full hover:bg-muted transition-colors hidden sm:inline-flex"
+              aria-label="Sign in"
+            >
+              <User className="h-[18px] w-[18px]" />
+            </button>
+          )}
+
           <button
             onClick={onOpenCart}
             className="relative p-2 rounded-full hover:bg-muted transition-colors"
@@ -160,6 +232,60 @@ export function SiteHeader({ nav, onNavigate, onOpenCart, onOpenSearch }: Header
                   </button>
                 ))}
               </nav>
+
+              {/* Mobile auth section */}
+              <div className="mt-6 pt-6 border-t border-border">
+                {status === 'authenticated' && session?.user ? (
+                  <div>
+                    <div className="flex items-center gap-3 mb-4">
+                      <span className="h-9 w-9 rounded-full bg-foreground text-background text-xs font-bold flex items-center justify-center uppercase">
+                        {userName.charAt(0)}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold truncate">{userName}</p>
+                        <p className="text-xs text-muted-foreground truncate">{session.user.email}</p>
+                      </div>
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        handleSignOut()
+                        setMobileOpen(false)
+                      }}
+                      className="w-full"
+                    >
+                      <LogOut className="h-4 w-4 mr-2" />
+                      SIGN OUT
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        onOpenAuth('login')
+                        setMobileOpen(false)
+                      }}
+                      className="flex-1 bg-foreground text-background hover:bg-foreground/90"
+                    >
+                      SIGN IN
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        onOpenAuth('signup')
+                        setMobileOpen(false)
+                      }}
+                      className="flex-1"
+                    >
+                      SIGN UP
+                    </Button>
+                  </div>
+                )}
+              </div>
+
               <div className="mt-auto flex items-center gap-2 pt-6">
                 <Button
                   variant="outline"
