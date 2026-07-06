@@ -146,3 +146,51 @@ Stage Summary:
 - Slide-from-left 0.28s smooth easing, safe-area insets respected, body scroll locked when open
 - Fixed the backdrop-filter containing-block bug by moving menu outside <header>
 - Browser-verified in both light and dark modes; VLM confirmed premium editorial feel
+
+---
+Task ID: 12
+Agent: main (Z.ai Code)
+Task: Build premium checkout & payment page (card + KHQR, dual currency, discounts, confirmation)
+
+Work Log:
+- Installed qrcode + @types/qrcode for KHQR code generation
+- Extended Prisma Order model: phone, deliveryMethod, paymentMethod, discountCode, discountAmount, currency, metadataJson (province/district/commune/streetAddress/postalCode/deliveryNotes/saveAddress/estimatedDelivery); ran db:push
+- Created src/lib/currency.ts: EXCHANGE_RATE_KHR=4100, formatUSD/formatKHR/formatPrimary/formatSecondary/formatDual
+- Updated src/lib/types.ts: added 'checkout' | 'confirmation' to ViewKey, added color to CartItem, added CompletedOrder interface
+- Rewrote src/app/api/orders/route.ts to accept all new checkout fields + metadata, still clears cart by user/session
+- Created src/components/views/checkout-view.tsx (premium 2-column checkout):
+  - Top bar: Back, FITTED® logo, Secure badge
+  - Currency switch (USD/KHR) — dual currency displayed everywhere (subtotal, shipping, discount, total, delivery costs, KHQR amount)
+  - Section 01 Shipping: Full Name, Phone, Email, Country (select), Province/City, District, Commune, Street Address, Postal Code (optional), Delivery Notes, Save Address checkbox — live validation (required, email/phone format)
+  - Section 02 Delivery Method: Standard ($3.50, free over $99, 3-5 days), Express ($8, 1-2 days), Store Pickup (free, 24h) — each shows estimated delivery date, selectable cards with radio indicator
+  - Section 03 Payment Method: Card / KHQR toggle
+    - Card: brand badges (Visa/MasterCard/UnionPay auto-detect from number), Card Number (auto space-grouping), Cardholder, Expiry (auto MM/YY), CVV — live validation
+    - KHQR: generated QR via qrcode.toDataURL (320px, black/white), merchant info (FITTED®, FITTED000026, KHR), amount in KHR + USD equiv, 5:00 countdown timer with expiry + regenerate, "I have completed payment" button places order
+  - Discount: promo/gift code input + Apply (codes: FITTED10, WELCOME10, GIFT50, FW26), Student discount toggle (10%, mutually exclusive with promo), removable badges
+  - Order Summary (sticky right on desktop): items with thumbnail/qty badge/color/size/unit price, discount line, subtotal/shipping/tax/total with dual currency, Place Order button (disabled until valid)
+  - Trust section: Secure Checkout, SSL Encrypted, 100% Authentic, 14-Day Returns + support email
+  - Mobile: stacked layout + sticky bottom bar (Total + Place Order), safe-area insets
+  - Micro-interactions: loading spinner on processing, disabled button until valid, live field validation, smooth hover (no glow)
+- Created src/components/views/confirmation-view.tsx: animated success checkmark, "Order Confirmed / Thank you [name]", order # (copyable), Payment Status (Paid via Card/KHQR), Estimated Delivery, items list, Total Paid (dual currency), Track Order + Continue Shopping buttons
+- Wired into src/app/page.tsx: added completedOrder state, handleOrderComplete callback (navigates to confirmation + dispatches order-complete event), rendered CheckoutView/ConfirmationView
+- Simplified src/components/cart-drawer.tsx: removed inline checkout form, CHECKOUT button now navigates to dedicated checkout view; kept cart items + qty controls + totals + secure badge
+- Verified with Agent Browser (desktop 1440 + iPhone 14):
+  - Light mode: VLM confirmed clean premium 2-col layout, all sections, currency switch, delivery cards with dates, card form, sticky summary — no issues
+  - Currency switch USD↔KHR works (shipping shows $3.50 ↔ 14,350៛; total $30.50 ≈ 125,050៛)
+  - Discount: FITTED10 applied → 10% off, Discount line -$3.00, total recalculated
+  - KHQR: QR rendered (224px data URL), merchant info, countdown 04:34 running, "I have completed payment" button, summary CTA disabled until QR paid — VLM confirmed all 5 criteria
+  - Card payment: filled shipping + card (4242... Visa auto-detected, expiry auto-formatted 12/28), Place Order enabled → confirmation page
+  - Confirmation: #XIJJU45O, Paid via Card Payment, Est Sat Jul 11, items, Total $30.50 ≈ 125,050៛, Track/Continue buttons — VLM confirmed all 7 criteria
+  - DB: order saved with total 30.5, currency USD, phone, deliveryMethod standard, paymentMethod card, discountCode FITTED10, discountAmount 3, full metadata
+  - Dark mode: VLM confirmed matte black bg, white type, thin gray borders, no neon — no issues
+  - Mobile: VLM confirmed stacked layout + sticky bottom Place Order bar with total, readable sections, no overflow
+- ESLint: 0 errors/warnings; dev log + console: no errors
+
+Stage Summary:
+- Premium checkout & payment page complete, matching FITTED® visual identity (flat, minimal, no glow/glassmorphism)
+- Desktop: 2-col (forms left, sticky summary right); Mobile: stacked + sticky Place Order bar
+- Shipping (10 fields + notes + save), Delivery (3 methods with est. dates), Payment (Card with Visa/MC/UnionPay auto-detect OR KHQR with live QR + 5:00 countdown)
+- Dual currency USD/KHR (1 USD = 4100 KHR) everywhere, switchable; Discount codes (promo/gift/student) with live recalculation
+- Trust section + order confirmation page (success check, order #, payment status, est. delivery, track/continue)
+- All fields persisted to DB (new Order columns); cart cleared on order; works for guest + logged-in users
+- Browser-verified in light + dark, desktop + mobile, card + KHQR paths; lint clean, no runtime errors

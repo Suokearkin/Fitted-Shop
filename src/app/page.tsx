@@ -13,7 +13,9 @@ import { LookbookView } from '@/components/views/lookbook-view'
 import { AboutView } from '@/components/views/about-view'
 import { ContactView } from '@/components/views/contact-view'
 import { ProductView } from '@/components/views/product-view'
-import type { NavState, Product, ViewKey } from '@/lib/types'
+import { CheckoutView } from '@/components/views/checkout-view'
+import { ConfirmationView } from '@/components/views/confirmation-view'
+import type { NavState, Product, ViewKey, CompletedOrder } from '@/lib/types'
 
 export default function Home() {
   const [nav, setNav] = React.useState<NavState>({ view: 'home' })
@@ -24,6 +26,7 @@ export default function Home() {
   const [products, setProducts] = React.useState<Product[]>([])
   const [activeProduct, setActiveProduct] = React.useState<Product | null>(null)
   const [loadingProduct, setLoadingProduct] = React.useState(false)
+  const [completedOrder, setCompletedOrder] = React.useState<CompletedOrder | null>(null)
 
   // Fetch all products on mount
   React.useEffect(() => {
@@ -53,6 +56,12 @@ export default function Home() {
 
   const handleNavigate = React.useCallback((view: ViewKey, category?: string) => {
     setNav({ view, category })
+  }, [])
+
+  const handleOrderComplete = React.useCallback((order: CompletedOrder) => {
+    setCompletedOrder(order)
+    setNav({ view: 'confirmation' })
+    window.dispatchEvent(new CustomEvent('fitted:order-complete'))
   }, [])
 
   const handleOpenProduct = React.useCallback(async (slug: string) => {
@@ -150,6 +159,12 @@ export default function Home() {
                 onOpenCart={() => setCartOpen(true)}
               />
             ))}
+          {nav.view === 'checkout' && (
+            <CheckoutView onNavigate={handleNavigate} onOrderComplete={handleOrderComplete} />
+          )}
+          {nav.view === 'confirmation' && (
+            <ConfirmationView order={completedOrder} onNavigate={handleNavigate} />
+          )}
         </main>
 
         <SiteFooter onNavigate={handleNavigate} />

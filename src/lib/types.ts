@@ -23,6 +23,7 @@ export interface Product {
 export interface CartItem {
   id: string
   size: string
+  color: string
   qty: number
   product: Product
 }
@@ -34,9 +35,24 @@ export type ViewKey =
   | 'about'
   | 'contact'
   | 'product'
+  | 'checkout'
+  | 'confirmation'
 
 export interface NavState {
   view: ViewKey
   productSlug?: string
   category?: string
+}
+
+export interface CompletedOrder {
+  id: string
+  orderId: string
+  email: string
+  fullName: string
+  total: number
+  currency: string
+  paymentMethod: string
+  deliveryMethod: string
+  estimatedDelivery: string
+  items: Array<{ name: string; size: string; color?: string; qty: number; price: number }>
 }

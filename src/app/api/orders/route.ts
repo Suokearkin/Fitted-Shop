@@ -9,14 +9,55 @@ export async function POST(req: NextRequest) {
     const body = (await req.json()) as {
       email: string
       fullName: string
-      address: string
-      city: string
-      zip: string
-      country: string
+      phone?: string
+      // Legacy address fields (kept for backward compat)
+      address?: string
+      city?: string
+      zip?: string
+      country?: string
+      // New structured address
+      province?: string
+      district?: string
+      commune?: string
+      streetAddress?: string
+      postalCode?: string
+      deliveryNotes?: string
+      saveAddress?: boolean
+      // Checkout options
+      deliveryMethod?: string
+      paymentMethod?: string
+      discountCode?: string
+      discountAmount?: number
+      currency?: string
+      estimatedDelivery?: string
       items: Array<{ name: string; size: string; color?: string; qty: number; price: number }>
       total: number
     }
-    const { email, fullName, address, city, zip, country, items, total } = body
+    const {
+      email,
+      fullName,
+      phone,
+      address,
+      city,
+      zip,
+      country,
+      province,
+      district,
+      commune,
+      streetAddress,
+      postalCode,
+      deliveryNotes,
+      saveAddress,
+      deliveryMethod,
+      paymentMethod,
+      discountCode,
+      discountAmount,
+      currency,
+      estimatedDelivery,
+      items,
+      total,
+    } = body
+
     if (!email || !fullName || !items?.length) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
     }
@@ -24,18 +65,36 @@ export async function POST(req: NextRequest) {
     const session = await getServerSession(authOptions)
     const userId = (session?.user as { id?: string } | undefined)?.id || null
 
+    const metadataJson = JSON.stringify({
+      province,
+      district,
+      commune,
+      streetAddress,
+      postalCode,
+      deliveryNotes,
+      saveAddress,
+      estimatedDelivery,
+    })
+
     const order = await db.order.create({
       data: {
         email,
         fullName,
-        address: address || '',
-        city: city || '',
-        zip: zip || '',
+        address: streetAddress || address || '',
+        city: province || city || '',
+        zip: postalCode || zip || '',
         country: country || '',
         total,
         status: 'PAID',
         itemsJson: JSON.stringify(items),
         userId,
+        phone: phone || null,
+        deliveryMethod: deliveryMethod || null,
+        paymentMethod: paymentMethod || null,
+        discountCode: discountCode || null,
+        discountAmount: discountAmount || 0,
+        currency: currency || 'USD',
+        metadataJson,
       },
     })
 

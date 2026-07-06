@@ -65,6 +65,15 @@ model Order {
   user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   createdAt  DateTime @default(now())
 
+  // Checkout metadata
+  phone          String?
+  deliveryMethod String?
+  paymentMethod  String?
+  discountCode   String?
+  discountAmount Float   @default(0)
+  currency       String  @default("USD")
+  metadataJson   String? // province, district, commune, streetAddress, deliveryNotes, saveAddress, estimatedDelivery
+
   @@index([userId])
   @@index([email])
 }
