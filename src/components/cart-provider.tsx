@@ -6,7 +6,7 @@ interface CartContextValue {
   count: number
   items: CartLine[]
   refresh: () => Promise<void>
-  add: (productId: string, size: string, color: string, qty?: number) => Promise<void>
+  add: (productId: string, size: string, color: string, qty?: number) => Promise<{ merged: boolean }>
   update: (id: string, qty: number) => Promise<void>
   remove: (id: string) => Promise<void>
   clear: () => Promise<void>
@@ -48,9 +48,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const add = React.useCallback(
-    async (productId: string, size: string, color: string, qty = 1) => {
+    async (productId: string, size: string, color: string, qty = 1): Promise<{ merged: boolean }> => {
       setLoading(true)
       try {
+        // Detect merge: check if an identical variant already exists
+        const existing = items.find(
+          (i) => i.product.id === productId && i.size === size && i.color === color
+        )
         await fetch('/api/cart', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -58,11 +62,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           body: JSON.stringify({ productId, size, color, qty }),
         })
         await refresh()
+        return { merged: !!existing }
       } finally {
         setLoading(false)
       }
     },
-    [refresh]
+    [refresh, items]
   )
 
   const update = React.useCallback(

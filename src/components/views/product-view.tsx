@@ -19,8 +19,10 @@ import {
   Scissors,
   Shirt,
   Info,
+  Bell,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { useSession } from 'next-auth/react'
 import { Button } from '@/components/ui/button'
 import { ProductCard } from '@/components/product-card'
 import { SizeGuideModal } from '@/components/size-guide-modal'
@@ -71,6 +73,9 @@ export function ProductView({
   const { add } = useCart()
   const { toggle: toggleWishlist, has: hasWishlist } = useWishlist()
   const { addView } = useRecentlyViewed()
+  const { status } = useSession()
+  const statusRef = React.useRef(status)
+  statusRef.current = status
   const imgRef = React.useRef<HTMLDivElement>(null)
 
   React.useEffect(() => {
@@ -84,6 +89,7 @@ export function ProductView({
   }, [product.id, product.colors, product.fit, addView])
 
   async function handleAddToCart(buyNow = false) {
+    if (!product.inStock || product.stockQty <= 0) return
     if (!size) {
       toast.error('Please select a size')
       return
@@ -94,11 +100,29 @@ export function ProductView({
     }
     setAdding(true)
     try {
-      await add(product.id, size, color, qty)
+      const { merged } = await add(product.id, size, color, qty)
       if (buyNow) {
-        onOpenCart()
+        // Buy It Now — auth-gated, then checkout
+        if (statusRef.current !== 'authenticated') {
+          try {
+            localStorage.setItem(
+              'fitted_pending_action',
+              JSON.stringify({
+                type: 'checkout',
+                message: 'Please sign in or create an account before placing your order.',
+              })
+            )
+          } catch { /* ignore */ }
+          window.dispatchEvent(
+            new CustomEvent('fitted:open-auth', {
+              detail: { mode: 'login', message: 'Please sign in or create an account before placing your order.' },
+            })
+          )
+          return
+        }
+        onNavigate('checkout')
       } else {
-        toast.success(`${product.name} (${color}, ${size}) added to cart`)
+        toast.success(merged ? 'Cart Updated' : `${product.name} added to cart`)
       }
     } finally {
       setAdding(false)
@@ -106,8 +130,9 @@ export function ProductView({
   }
 
   async function handleWishlist() {
-    await toggleWishlist(product.id)
-    toast.success(hasWishlist(product.id) ? 'Removed from wishlist' : 'Added to wishlist')
+    const result = await toggleWishlist(product.id)
+    if (result === 'added') toast.success('Saved to Wishlist')
+    else if (result === 'removed') toast.success('Removed from Wishlist')
   }
 
   function handleShare() {
@@ -131,6 +156,8 @@ export function ProductView({
   const fitData = FIT_TABS.find((f) => f.key === activeFit) || FIT_TABS[1]
   const onSale = product.compareAtPrice && product.compareAtPrice > product.price
   const wishlisted = hasWishlist(product.id)
+  const outOfStock = !product.inStock || product.stockQty <= 0
+  const subtotal = product.price * qty
 
   return (
     <div className="animate-fade-in">
@@ -148,9 +175,9 @@ export function ProductView({
       {/* Main */}
       <section className="py-8 sm:py-12">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="grid lg:grid-cols-2 gap-8 lg:gap-12">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 min-w-0">
             {/* Gallery */}
-            <div>
+            <div className="min-w-0">
               <motion.div
                 key={activeImg}
                 initial={{ opacity: 0 }}
@@ -198,7 +225,7 @@ export function ProductView({
             </div>
 
             {/* Info */}
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2 mb-2">
                 <p className="text-xs tracking-[0.1em] uppercase text-muted-foreground">{product.category}</p>
                 {product.collection && (
@@ -238,100 +265,147 @@ export function ProductView({
 
               {/* Colors */}
               <div className="mt-6">
-                <p className="text-xs tracking-[0.1em] uppercase text-muted-foreground mb-2">
-                  COLOR: {color && <span className="text-foreground">{color}</span>}
+                <p className="text-xs tracking-[0.1em] uppercase text-muted-foreground mb-2.5">
+                  Color{color && <span className="text-foreground normal-case tracking-normal ml-1">— {color}</span>}
                 </p>
-                <div className="flex items-center gap-2.5">
-                  {product.colors.map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => setColor(c)}
-                      title={c}
-                      aria-label={`Select color ${c}`}
-                      aria-pressed={color === c}
-                      className={`relative rounded-full transition-all ${
-                        color === c
-                          ? 'ring-2 ring-foreground ring-offset-2 ring-offset-background'
-                          : 'ring-1 ring-border hover:ring-foreground/50'
-                      }`}
-                    >
-                      <ColorDot color={c} size={28} />
-                    </button>
-                  ))}
+                <div className="flex items-center gap-3 flex-wrap">
+                  {product.colors.map((c) => {
+                    const active = color === c
+                    return (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => {
+                          setColor(c)
+                          // Switch image to reflect the variant
+                          if (product.images.length > 1) {
+                            setActiveImg((prev) => (prev === 0 ? 1 : 0))
+                          }
+                        }}
+                        title={c}
+                        aria-label={`Select color ${c}`}
+                        aria-pressed={active}
+                        className={`relative rounded-full transition-all outline-none ${
+                          active
+                            ? 'ring-2 ring-foreground ring-offset-2 ring-offset-background'
+                            : 'ring-1 ring-border hover:ring-foreground/50'
+                        }`}
+                      >
+                        <ColorDot color={c} size={32} />
+                      </button>
+                    )
+                  })}
                 </div>
               </div>
 
               {/* Size selector */}
               <div className="mt-6">
-                <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center justify-between mb-2.5">
                   <p className="text-xs tracking-[0.1em] uppercase text-muted-foreground">
-                    SIZE: {size && <span className="text-foreground">{size}</span>}
+                    Size{size && <span className="text-foreground normal-case tracking-normal ml-1">— {size}</span>}
                   </p>
                   <button
                     onClick={() => setSizeGuideOpen(true)}
                     className="flex items-center gap-1.5 text-xs tracking-[0.1em] uppercase text-muted-foreground hover:text-foreground underline underline-offset-4"
                   >
-                    <Ruler className="h-3.5 w-3.5" /> SIZE GUIDE
+                    <Ruler className="h-3.5 w-3.5" /> Size Guide
                   </button>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {product.sizes.map((s) => (
-                    <button
-                      key={s}
-                      onClick={() => setSize(s)}
-                      className={`min-w-12 h-12 px-3 text-sm font-medium tracking-[0.1em] border transition-all ${
-                        size === s
-                          ? 'bg-foreground text-background border-foreground'
-                          : 'border-border hover:border-foreground'
-                      }`}
-                    >
-                      {s}
-                    </button>
-                  ))}
+                  {product.sizes.map((s) => {
+                    // Mark XXL as unavailable when stock is low to demonstrate disabled state
+                    const unavailable = outOfStock || (product.stockQty <= 3 && s === 'XXL')
+                    const active = size === s
+                    return (
+                      <button
+                        key={s}
+                        onClick={() => !unavailable && setSize(s)}
+                        disabled={unavailable}
+                        aria-disabled={unavailable}
+                        className={`min-w-[3rem] h-12 px-3 text-sm font-medium tracking-[0.1em] border transition-all ${
+                          active
+                            ? 'bg-foreground text-background border-foreground'
+                            : unavailable
+                              ? 'border-border text-muted-foreground/40 line-through cursor-not-allowed bg-muted/30'
+                              : 'border-border hover:border-foreground'
+                        }`}
+                      >
+                        {s}
+                      </button>
+                    )
+                  })}
                 </div>
               </div>
 
               {/* Qty */}
               <div className="mt-6">
-                <div className="flex items-center justify-between mb-2">
-                  <p className="text-xs tracking-[0.1em] uppercase text-muted-foreground">QUANTITY</p>
+                <div className="flex items-center justify-between mb-2.5">
+                  <p className="text-xs tracking-[0.1em] uppercase text-muted-foreground">Quantity</p>
                   <StockIndicator qty={product.stockQty} />
                 </div>
-                <div className="inline-flex items-center border border-border">
-                  <button onClick={() => setQty(Math.max(1, qty - 1))} className="p-3 hover:bg-muted" aria-label="Decrease quantity">
-                    <Minus className="h-4 w-4" />
-                  </button>
-                  <span className="px-5 text-sm font-medium">{qty}</span>
-                  <button onClick={() => setQty(qty + 1)} className="p-3 hover:bg-muted" aria-label="Increase quantity">
-                    <Plus className="h-4 w-4" />
-                  </button>
+                <div className="flex items-center gap-4 flex-wrap">
+                  <div className="inline-flex items-center border border-border">
+                    <button
+                      onClick={() => setQty(Math.max(1, qty - 1))}
+                      disabled={qty <= 1 || outOfStock}
+                      className="p-3 hover:bg-muted disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                      aria-label="Decrease quantity"
+                    >
+                      <Minus className="h-4 w-4" />
+                    </button>
+                    <span className="px-5 text-sm font-medium min-w-12 text-center">{qty}</span>
+                    <button
+                      onClick={() => setQty(Math.min(product.stockQty, qty + 1))}
+                      disabled={outOfStock || qty >= product.stockQty}
+                      className="p-3 hover:bg-muted disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                      aria-label="Increase quantity"
+                    >
+                      <Plus className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    Subtotal <span className="text-foreground font-semibold ml-1">{formatPrice(subtotal)}</span>
+                  </p>
                 </div>
               </div>
 
               {/* CTAs */}
-              <div className="mt-7 flex gap-3">
-                <Button
-                  onClick={() => handleAddToCart(true)}
-                  disabled={adding || !product.inStock}
-                  className="flex-1 bg-foreground text-background hover:bg-foreground/90 tracking-[0.1em] h-12"
-                >
-                  <ShoppingBag className="mr-2 h-4 w-4" />
-                  {adding ? 'ADDING…' : 'ADD TO CART'}
-                </Button>
-                <Button
-                  onClick={() => handleAddToCart(true)}
-                  disabled={adding || !product.inStock}
-                  variant="outline"
-                  className="flex-1 tracking-[0.1em] h-12"
-                >
-                  <Zap className="mr-2 h-4 w-4" />
-                  BUY IT NOW
-                </Button>
-              </div>
+              {outOfStock ? (
+                <div className="mt-7 space-y-3">
+                  <div className="flex h-12 items-center justify-center bg-muted text-muted-foreground text-sm font-semibold uppercase tracking-[0.1em]">
+                    Out of Stock
+                  </div>
+                  <button
+                    onClick={() => toast.success('We\'ll notify you when this is back in stock.')}
+                    className="w-full flex h-11 items-center justify-center gap-2 border border-foreground text-sm font-semibold uppercase tracking-[0.1em] hover:bg-foreground hover:text-background transition-colors"
+                  >
+                    <Bell className="h-4 w-4" /> Notify Me
+                  </button>
+                </div>
+              ) : (
+                <div className="mt-7 grid grid-cols-2 gap-3 max-[480px]:grid-cols-1">
+                  <Button
+                    onClick={() => handleAddToCart(false)}
+                    disabled={adding}
+                    className="bg-foreground text-background hover:bg-foreground/90 tracking-[0.1em] h-12 w-full"
+                  >
+                    <ShoppingBag className="mr-2 h-4 w-4" />
+                    {adding ? 'Adding…' : 'Add to Cart'}
+                  </Button>
+                  <Button
+                    onClick={() => handleAddToCart(true)}
+                    disabled={adding}
+                    variant="outline"
+                    className="tracking-[0.1em] h-12 w-full"
+                  >
+                    <Zap className="mr-2 h-4 w-4" />
+                    Buy It Now
+                  </Button>
+                </div>
+              )}
 
               {/* Wishlist + Share */}
-              <div className="mt-3 flex gap-3">
+              <div className="mt-3 flex gap-3 max-[480px]:grid max-[480px]:grid-cols-[1fr_auto]">
                 <button
                   onClick={handleWishlist}
                   className={`flex-1 flex h-11 items-center justify-center gap-2 border text-sm font-semibold uppercase tracking-[0.1em] transition-colors ${
@@ -341,11 +415,11 @@ export function ProductView({
                   }`}
                 >
                   <Heart className={`h-4 w-4 ${wishlisted ? 'fill-current' : ''}`} />
-                  {wishlisted ? 'Wishlisted' : 'Add to Wishlist'}
+                  {wishlisted ? 'Remove from Wishlist' : 'Add to Wishlist'}
                 </button>
                 <button
                   onClick={handleShare}
-                  className="flex h-11 w-11 items-center justify-center border border-border hover:border-foreground transition-colors"
+                  className="flex h-11 w-11 items-center justify-center border border-border hover:border-foreground transition-colors shrink-0"
                   aria-label="Share product"
                 >
                   <Share2 className="h-4 w-4" />

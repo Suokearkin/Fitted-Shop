@@ -31,6 +31,7 @@ export default function Home() {
   const [notificationsOpen, setNotificationsOpen] = React.useState(false)
   const [authOpen, setAuthOpen] = React.useState(false)
   const [authMode, setAuthMode] = React.useState<'login' | 'signup'>('login')
+  const [authMessage, setAuthMessage] = React.useState<string | undefined>(undefined)
   const [products, setProducts] = React.useState<Product[]>([])
   const [activeProduct, setActiveProduct] = React.useState<Product | null>(null)
   const [loadingProduct, setLoadingProduct] = React.useState(false)
@@ -49,15 +50,36 @@ export default function Home() {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
   }, [nav.view, nav.productSlug])
 
-  // Open auth modal via custom event (from account/orders views)
+  // Open auth modal via custom event (from account/orders/wishlist/checkout gates)
   React.useEffect(() => {
     const handler = (e: Event) => {
-      const detail = (e as CustomEvent).detail as 'login' | 'signup' | undefined
-      setAuthMode(detail || 'login')
+      const detail = (e as CustomEvent).detail as { mode?: 'login' | 'signup'; message?: string } | undefined
+      setAuthMode(detail?.mode || 'login')
+      setAuthMessage(detail?.message)
       setAuthOpen(true)
     }
     window.addEventListener('fitted:open-auth', handler as EventListener)
     return () => window.removeEventListener('fitted:open-auth', handler as EventListener)
+  }, [])
+
+  // Resume a pending checkout action after successful login
+  React.useEffect(() => {
+    const handler = () => {
+      try {
+        const raw = localStorage.getItem('fitted_pending_action')
+        if (!raw) return
+        const pending = JSON.parse(raw) as { type: string }
+        if (pending.type === 'checkout') {
+          localStorage.removeItem('fitted_pending_action')
+          setNav({ view: 'checkout' })
+        }
+        // wishlist resume is handled by the wishlist provider
+      } catch {
+        /* ignore */
+      }
+    }
+    window.addEventListener('fitted:auth-success', handler as EventListener)
+    return () => window.removeEventListener('fitted:auth-success', handler as EventListener)
   }, [])
 
   const handleNavigate = React.useCallback((view: ViewKey, category?: string) => {
@@ -206,6 +228,7 @@ export default function Home() {
             open={authOpen}
             onClose={() => setAuthOpen(false)}
             initialMode={authMode}
+            message={authMessage}
           />
         </div>
       </CartProvider>

@@ -16,7 +16,7 @@ interface WishlistViewProps {
 }
 
 export function WishlistView({ products, onOpenProduct, onNavigate }: WishlistViewProps) {
-  const { ids, count } = useWishlist()
+  const { ids, count, toggleAuthenticated } = useWishlist()
   const { add } = useCart()
   const [loading, setLoading] = React.useState(true)
 
@@ -28,8 +28,13 @@ export function WishlistView({ products, onOpenProduct, onNavigate }: WishlistVi
   const items = products.filter((p) => ids.includes(p.id))
 
   async function moveToCart(product: Product) {
-    await add(product.id, product.sizes[0] || 'M', product.colors[0] || '', 1)
-    toast.success(`${product.name} moved to cart`)
+    const { merged } = await add(product.id, product.sizes[0] || 'M', product.colors[0] || '', 1)
+    toast.success(merged ? 'Cart Updated' : `${product.name} moved to cart`)
+  }
+
+  async function removeFromWishlist(product: Product) {
+    const result = await toggleAuthenticated(product.id)
+    if (result === 'removed') toast.success('Removed from Wishlist')
   }
 
   return (
@@ -61,7 +66,15 @@ export function WishlistView({ products, onOpenProduct, onNavigate }: WishlistVi
           ) : (
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
               {items.map((p, i) => (
-                <ProductCardReal key={p.id} product={p} index={i} onOpen={onOpenProduct} onQuickAdd={moveToCart} />
+                <div key={p.id} className="space-y-2">
+                  <ProductCardReal product={p} index={i} onOpen={onOpenProduct} onQuickAdd={moveToCart} />
+                  <button
+                    onClick={() => removeFromWishlist(p)}
+                    className="w-full text-[11px] tracking-[0.1em] uppercase text-muted-foreground hover:text-foreground transition-colors py-1.5"
+                  >
+                    Remove
+                  </button>
+                </div>
               ))}
             </div>
           )}

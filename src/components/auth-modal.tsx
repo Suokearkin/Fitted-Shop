@@ -2,7 +2,7 @@
 
 import * as React from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, Mail, Lock, User, Loader2 } from 'lucide-react'
+import { X, Mail, Lock, User, Loader2, Info } from 'lucide-react'
 import { signIn } from 'next-auth/react'
 import { toast } from 'sonner'
 
@@ -10,9 +10,10 @@ interface AuthModalProps {
   open: boolean
   onClose: () => void
   initialMode?: 'login' | 'signup'
+  message?: string
 }
 
-export function AuthModal({ open, onClose, initialMode = 'login' }: AuthModalProps) {
+export function AuthModal({ open, onClose, initialMode = 'login', message }: AuthModalProps) {
   const [mode, setMode] = React.useState<'login' | 'signup'>(initialMode)
   const [email, setEmail] = React.useState('')
   const [name, setName] = React.useState('')
@@ -54,10 +55,12 @@ export function AuthModal({ open, onClose, initialMode = 'login' }: AuthModalPro
         setEmail('')
         setPassword('')
         setName('')
-        // Trigger cart merge for newly logged-in user
+        // Merge guest cart into user cart
         setTimeout(() => {
           fetch('/api/cart', { method: 'PUT', credentials: 'include' }).catch(() => {})
           window.dispatchEvent(new CustomEvent('fitted:auth-changed'))
+          // Notify the page to resume any pending action (wishlist / checkout)
+          window.dispatchEvent(new CustomEvent('fitted:auth-success'))
         }, 300)
       }
     } catch {
@@ -83,11 +86,11 @@ export function AuthModal({ open, onClose, initialMode = 'login' }: AuthModalPro
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -20, scale: 0.97 }}
             transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-            className="fixed left-1/2 top-1/2 z-[70] w-[92%] max-w-md -translate-x-1/2 -translate-y-1/2 bg-background border border-border shadow-2xl"
+            className="fixed left-1/2 top-1/2 z-[70] w-[92%] max-w-md -translate-x-1/2 -translate-y-1/2 bg-background border border-border shadow-2xl max-h-[92vh] overflow-y-auto scrollbar-thin"
           >
             <div className="flex items-center justify-between px-6 py-5 border-b border-border">
               <div>
-                <p className="text-[10px] tracking-ultra text-muted-foreground">FITTED®</p>
+                <p className="text-[10px] tracking-[0.15em] uppercase text-muted-foreground">FITTED®</p>
                 <h3 className="text-lg font-black tracking-tight">
                   {mode === 'login' ? 'SIGN IN' : 'CREATE ACCOUNT'}
                 </h3>
@@ -97,13 +100,21 @@ export function AuthModal({ open, onClose, initialMode = 'login' }: AuthModalPro
               </button>
             </div>
 
+            {/* Contextual message (e.g. "Sign in to save your wishlist") */}
+            {message && (
+              <div className="mx-6 mt-5 flex items-start gap-2.5 rounded-lg border border-border bg-secondary/40 px-4 py-3">
+                <Info className="h-4 w-4 mt-0.5 shrink-0 text-muted-foreground" />
+                <p className="text-xs leading-relaxed text-muted-foreground">{message}</p>
+              </div>
+            )}
+
             <div className="px-6 py-5">
               {/* Tab switch */}
               <div className="flex border border-border mb-5">
                 <button
                   type="button"
                   onClick={() => setMode('login')}
-                  className={`flex-1 py-2 text-xs tracking-ultra font-medium transition-colors ${
+                  className={`flex-1 py-2 text-xs tracking-[0.1em] font-medium transition-colors ${
                     mode === 'login' ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
@@ -112,7 +123,7 @@ export function AuthModal({ open, onClose, initialMode = 'login' }: AuthModalPro
                 <button
                   type="button"
                   onClick={() => setMode('signup')}
-                  className={`flex-1 py-2 text-xs tracking-ultra font-medium transition-colors ${
+                  className={`flex-1 py-2 text-xs tracking-[0.1em] font-medium transition-colors ${
                     mode === 'signup' ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
@@ -123,7 +134,7 @@ export function AuthModal({ open, onClose, initialMode = 'login' }: AuthModalPro
               <form onSubmit={handleSubmit} className="space-y-4">
                 {mode === 'signup' && (
                   <div>
-                    <label className="text-xs tracking-ultra text-muted-foreground mb-2 block">NAME</label>
+                    <label className="text-xs tracking-[0.1em] uppercase text-muted-foreground mb-2 block">NAME</label>
                     <div className="relative">
                       <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                       <input
@@ -137,7 +148,7 @@ export function AuthModal({ open, onClose, initialMode = 'login' }: AuthModalPro
                   </div>
                 )}
                 <div>
-                  <label className="text-xs tracking-ultra text-muted-foreground mb-2 block">EMAIL</label>
+                  <label className="text-xs tracking-[0.1em] uppercase text-muted-foreground mb-2 block">EMAIL</label>
                   <div className="relative">
                     <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <input
@@ -151,7 +162,7 @@ export function AuthModal({ open, onClose, initialMode = 'login' }: AuthModalPro
                   </div>
                 </div>
                 <div>
-                  <label className="text-xs tracking-ultra text-muted-foreground mb-2 block">PASSWORD</label>
+                  <label className="text-xs tracking-[0.1em] uppercase text-muted-foreground mb-2 block">PASSWORD</label>
                   <div className="relative">
                     <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <input
@@ -168,7 +179,7 @@ export function AuthModal({ open, onClose, initialMode = 'login' }: AuthModalPro
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full bg-foreground text-background hover:bg-foreground/90 tracking-ultra h-11 text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60"
+                  className="w-full bg-foreground text-background hover:bg-foreground/90 tracking-[0.1em] h-11 text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60"
                 >
                   {loading && <Loader2 className="h-4 w-4 animate-spin" />}
                   {mode === 'login' ? 'SIGN IN' : 'CREATE ACCOUNT'}

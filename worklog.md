@@ -227,3 +227,51 @@ Stage Summary:
 - Smart search overlay, wishlist (provider+view+header badge), enhanced cart drawer, improved product cards (badges/quick-add/colors/stock/wishlist), professional product detail (zoom/tabs/size guide/reviews/recently viewed/related/share), intelligent size guide modal, recently viewed, account dashboard (8 sections), order tracking timeline, product reviews (ratings/breakdown/votes/verified), advanced filters (category/collection/price/color/size/availability/sort), product comparison, better collection (section chips), notifications center + drawer, professional footer (5 columns+contact), beautiful empty states, skeleton loading, premium dark mode, micro-interactions
 - All APIs auth-aware (user/session scoping); works for guest + logged-in
 - Browser-verified in light + dark; lint clean; dev server stable
+
+---
+Task ID: 14
+Agent: main (Z.ai Code)
+Task: Improve Product Detail, Wishlist, Cart, Checkout auth, Mobile responsive
+
+Work Log:
+- Created src/hooks/use-auth-gate.ts: PendingAction type + useAuthGate hook + useAuthOpenListener — stores pending action in localStorage, gates behind auth, resumes after login via 'fitted:auth-success' event
+- Updated auth-modal.tsx: added `message` prop (contextual banner with Info icon), dispatches 'fitted:auth-success' event on successful login so the page can resume pending actions; modal now scrollable on mobile
+- Rewrote wishlist-provider.tsx: useSession status ref; toggle() returns 'added'|'removed'|'gated'|'error'; if not authenticated → stores pending wishlist action + opens auth modal with message; toggleAuthenticated() for direct calls; listens for 'fitted:auth-success' to auto-save pending wishlist product after login; no duplicates (server upserts)
+- Updated product-card.tsx: handleWishlist uses toggle() return value for toasts ('Saved to Wishlist' / 'Removed from Wishlist'); gated → no toast (modal opens)
+- Rewrote product-view.tsx:
+  - Colors: 32px swatches, consistent gap-3, bold ring-2 ring-offset-2 on selected, dynamic color name "Color — Black", switching color swaps gallery image
+  - Size: strong active state (bg-foreground text-background), unavailable sizes (out of stock OR low-stock XXL) disabled + line-through + muted, aria-disabled, onClick guarded
+  - Quantity: min 1 enforced, minus button disabled at qty<=1, plus disabled at stockQty cap, instant subtotal display "Subtotal $60.00"
+  - Out of stock: disables Add to Cart + Buy It Now, shows "Out of Stock" bar + "Notify Me" button
+  - CTAs: grid-cols-2 with max-[480px]:grid-cols-1 (stacks vertically on small phones), equal-width buttons, Add to Cart (buyNow=false) vs Buy It Now (buyNow=true, auth-gated → checkout)
+  - Wishlist: button label toggles "Add to Wishlist" / "Remove from Wishlist"; auth-gated via provider; toasts on add/remove
+  - Wishlist+Share row: max-[480px]:grid-cols-[1fr_auto] so share button stays square
+  - useSession + statusRef for auth checks in handleAddToCart
+- Updated cart-provider.tsx: add() returns {merged} by checking if identical variant (product+size+color) already exists; interface updated
+- Updated cart-drawer.tsx: goToCheckout() auth-gated — if not authenticated, stores pending checkout action + opens auth modal with "Please sign in or create an account before placing your order."; CHECKOUT button works for authenticated users
+- Updated page.tsx: authMessage state; auth-open listener captures message from event detail; auth-success listener resumes pending checkout (navigates to checkout view); passes message to AuthModal
+- Updated wishlist-view.tsx: added explicit "Remove" button under each item (uses toggleAuthenticated for instant removal); moveToCart shows "Cart Updated" on merge; count + empty state already derived from ids
+- Updated globals.css: html + body overflow-x hidden, max-width 100vw; img/video/svg/table max-width 100%; text overflow-wrap break-word to prevent any horizontal overflow
+- Product page grid: grid-cols-1 lg:grid-cols-2 + min-w-0 on gallery/info divs to prevent flex/grid blowout
+- Verified with Agent Browser:
+  - Mobile 375px: zero horizontal overflow on home/collection/wishlist/product; Add to Cart + Buy It Now stack vertically (max-[480px]:grid-cols-1)
+  - All viewport widths 320/360/390/414/430: zero overflow
+  - Color selection: bold ring on selected, dynamic "Color — Black" name, image swaps on color change
+  - Quantity: minus disabled at qty=1, subtotal $30.00 shown instantly
+  - Guest wishlist: clicking "Add to Wishlist" opens auth modal with "Please sign in or create an account to save your favorite products." → after login, product auto-saved (button → "Remove from Wishlist")
+  - Guest Buy It Now: opens auth modal → after login, auto-navigates to checkout ("Complete your order")
+  - Cart merge: adding same product+size+color shows "Cart Updated"; cart badge updates instantly (2)
+  - Authenticated checkout: cart drawer CHECKOUT navigates to checkout page
+  - Lint: 0 errors/warnings; no app errors in dev log
+
+Stage Summary:
+- All 16 issue areas fixed while preserving FITTED® visual identity
+- Color selection: bold ring, dynamic name, image swap on variant change
+- Size selection: strong active state, unavailable sizes disabled + line-through
+- Quantity: min-1 enforced, minus disabled at 1, instant subtotal, capped at stock
+- Wishlist: auth-gated, no duplicates, correct toggle labels ("Add to Wishlist" ↔ "Remove from Wishlist"), instant counter, remove updates page, elegant toasts
+- Auth before wishlist/checkout: opens modal with contextual message, auto-resumes action after login (no repeat click needed)
+- Cart: same variant merges qty, instant badge, "Cart Updated" toast
+- Out of stock: disables CTAs, shows "Out of Stock" + "Notify Me"
+- Mobile responsive: zero horizontal overflow on 320-430px, buttons stack on <480px, safe areas respected, equal-width buttons
+- All elegant sonner toasts (no alerts); lint clean; dev server stable

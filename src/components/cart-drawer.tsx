@@ -3,6 +3,7 @@
 import * as React from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, Plus, Minus, Trash2, ShoppingBag, ArrowRight, Lock } from 'lucide-react'
+import { useSession } from 'next-auth/react'
 import { useCart } from '@/components/cart-provider'
 import { formatPrice } from '@/lib/format'
 import type { ViewKey } from '@/lib/types'
@@ -15,6 +16,7 @@ interface CartDrawerProps {
 
 export function CartDrawer({ open, onClose, onNavigate }: CartDrawerProps) {
   const { items, update, remove, loading } = useCart()
+  const { status } = useSession()
 
   const subtotal = items.reduce((sum, i) => sum + i.qty * i.product.price, 0)
   const freeShippingThreshold = 99
@@ -22,6 +24,27 @@ export function CartDrawer({ open, onClose, onNavigate }: CartDrawerProps) {
   const total = subtotal + shipping
 
   function goToCheckout() {
+    if (items.length === 0) return
+    if (status !== 'authenticated') {
+      try {
+        localStorage.setItem(
+          'fitted_pending_action',
+          JSON.stringify({
+            type: 'checkout',
+            message: 'Please sign in or create an account before placing your order.',
+          })
+        )
+      } catch {
+        /* ignore */
+      }
+      onClose()
+      window.dispatchEvent(
+        new CustomEvent('fitted:open-auth', {
+          detail: { mode: 'login', message: 'Please sign in or create an account before placing your order.' },
+        })
+      )
+      return
+    }
     onClose()
     onNavigate('checkout')
   }

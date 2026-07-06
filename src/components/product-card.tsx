@@ -33,8 +33,10 @@ export function ProductCard({ product, index = 0, onOpen, onQuickAdd }: ProductC
 
   async function handleWishlist(e: React.MouseEvent) {
     e.stopPropagation()
-    await toggle(product.id)
-    toast.success(wishlisted ? 'Removed from wishlist' : 'Added to wishlist')
+    const result = await toggle(product.id)
+    if (result === 'added') toast.success('Saved to Wishlist')
+    else if (result === 'removed') toast.success('Removed from Wishlist')
+    // 'gated' → auth modal opened by provider; no toast needed
   }
 
   function handleQuickAdd(e: React.MouseEvent) {
