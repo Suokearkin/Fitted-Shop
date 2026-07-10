@@ -39,6 +39,7 @@ interface Article {
 
 export function HelpView({ onNavigate }: HelpViewProps) {
   const [articles, setArticles] = React.useState<Article[]>([])
+  const [loading, setLoading] = React.useState(true)
   const [activeCat, setActiveCat] = React.useState<string>('SHIPPING')
   const [openId, setOpenId] = React.useState<string | null>(null)
 
@@ -47,6 +48,7 @@ export function HelpView({ onNavigate }: HelpViewProps) {
       .then((r) => r.json())
       .then((d) => setArticles(d.items || []))
       .catch(() => {})
+      .finally(() => setLoading(false))
   }, [])
 
   const filtered = articles.filter((a) => a.category === activeCat)
@@ -93,7 +95,13 @@ export function HelpView({ onNavigate }: HelpViewProps) {
               {CATEGORIES.find((c) => c.key === activeCat)?.label}
             </h2>
             <div className="space-y-2">
-              {filtered.length === 0 ? (
+              {loading ? (
+                <div className="space-y-2">
+                  {Array.from({ length: 4 }).map((_, i) => (
+                    <div key={i} className="h-14 rounded-lg border border-border bg-muted/40 animate-pulse" />
+                  ))}
+                </div>
+              ) : filtered.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No articles yet.</p>
               ) : (
                 filtered.map((a) => (

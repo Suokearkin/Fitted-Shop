@@ -10,7 +10,6 @@ export interface PendingAction {
   productId?: string
   // For checkout/buy-now: the product variant to add then proceed
   size?: string
-  color?: string
   qty?: number
   message?: string
 }

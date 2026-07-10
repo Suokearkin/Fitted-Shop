@@ -3,8 +3,9 @@
 import * as React from 'react'
 import { motion } from 'framer-motion'
 import { GitCompare, X, Check, Minus } from 'lucide-react'
-import { EmptyState, ColorDot } from '@/components/ui-primitives'
+import { EmptyState } from '@/components/ui-primitives'
 import { formatPrice, fitLabel } from '@/lib/format'
+import { productImageSrc, handleProductImageError } from '@/lib/image'
 import type { Product, ViewKey } from '@/lib/types'
 
 const COMPARE_KEY = 'fitted_compare'
@@ -41,14 +42,6 @@ export function CompareView({ products, onOpenProduct, onNavigate }: CompareView
     { label: 'Collection', get: (p) => p.collection || '—' },
     { label: 'Fit', get: (p) => fitLabel(p.fit) },
     { label: 'Material', get: (p) => p.material || '—' },
-    {
-      label: 'Colors',
-      get: (p) => (
-        <div className="flex items-center gap-1.5 justify-center">
-          {p.colors.map((c) => <ColorDot key={c} color={c} size={14} />)}
-        </div>
-      ),
-    },
     {
       label: 'Sizes',
       get: (p) => <span className="text-xs">{p.sizes.join(', ')}</span>,
@@ -112,7 +105,7 @@ export function CompareView({ products, onOpenProduct, onNavigate }: CompareView
                           </button>
                           <button onClick={() => onOpenProduct(p.slug)} className="block w-full text-left group">
                             <div className="aspect-square overflow-hidden bg-muted mb-3">
-                              <img src={p.images[0]} alt={p.name} className="h-full w-full object-cover" />
+                              <img src={productImageSrc(p.images, 0)} alt={p.name} onError={handleProductImageError} className="h-full w-full object-cover" />
                             </div>
                             <p className="text-sm font-semibold truncate">{p.name}</p>
                             <p className="text-xs text-muted-foreground">{p.category}</p>

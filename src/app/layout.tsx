@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as SonnerToaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "@/components/theme-provider";
 import { AuthSessionProvider } from "@/components/auth-session-provider";
+import { FirebaseAnalyticsProvider } from "@/components/firebase-analytics-provider";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -62,9 +63,11 @@ export default function RootLayout({
           disableTransitionOnChange
         >
           <AuthSessionProvider>
-            {children}
-            <Toaster />
-            <SonnerToaster position="bottom-right" />
+            <FirebaseAnalyticsProvider>
+              {children}
+              <Toaster />
+              <SonnerToaster position="bottom-right" />
+            </FirebaseAnalyticsProvider>
           </AuthSessionProvider>
         </ThemeProvider>
       </body>

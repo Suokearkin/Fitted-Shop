@@ -32,7 +32,8 @@ import { useWishlist } from '@/components/wishlist-provider'
 import { useRecentlyViewed } from '@/hooks/use-recently-viewed'
 import type { Product, ViewKey } from '@/lib/types'
 import { formatPrice, fitLabel } from '@/lib/format'
-import { ColorDot, StockIndicator } from '@/components/ui-primitives'
+import { StockIndicator } from '@/components/ui-primitives'
+import { productImageSrc, handleProductImageError } from '@/lib/image'
 
 interface ProductViewProps {
   product: Product
@@ -62,7 +63,6 @@ export function ProductView({
 }: ProductViewProps) {
   const [activeImg, setActiveImg] = React.useState(0)
   const [size, setSize] = React.useState<string>('')
-  const [color, setColor] = React.useState<string>('')
   const [qty, setQty] = React.useState(1)
   const [activeFit, setActiveFit] = React.useState<Product['fit']>(product.fit)
   const [adding, setAdding] = React.useState(false)
@@ -81,12 +81,11 @@ export function ProductView({
   React.useEffect(() => {
     setActiveImg(0)
     setSize('')
-    setColor(product.colors[0] || '')
     setQty(1)
     setActiveFit(product.fit)
     setTab('Details')
     addView(product.id)
-  }, [product.id, product.colors, product.fit, addView])
+  }, [product.id, product.fit, addView])
 
   async function handleAddToCart(buyNow = false) {
     if (!product.inStock || product.stockQty <= 0) return
@@ -94,13 +93,9 @@ export function ProductView({
       toast.error('Please select a size')
       return
     }
-    if (!color) {
-      toast.error('Please select a color')
-      return
-    }
     setAdding(true)
     try {
-      const { merged } = await add(product.id, size, color, qty)
+      const { merged } = await add(product.id, size, qty)
       if (buyNow) {
         // Buy It Now — auth-gated, then checkout
         if (statusRef.current !== 'authenticated') {
@@ -124,6 +119,8 @@ export function ProductView({
       } else {
         toast.success(merged ? 'Cart Updated' : `${product.name} added to cart`)
       }
+    } catch {
+      toast.error('Could not add this item to your cart. Please try again.')
     } finally {
       setAdding(false)
     }
@@ -133,6 +130,7 @@ export function ProductView({
     const result = await toggleWishlist(product.id)
     if (result === 'added') toast.success('Saved to Wishlist')
     else if (result === 'removed') toast.success('Removed from Wishlist')
+    else if (result === 'error') toast.error('Could not update your wishlist. Please try again.')
   }
 
   function handleShare() {
@@ -190,8 +188,9 @@ export function ProductView({
                 className="relative aspect-square overflow-hidden bg-muted cursor-zoom-in"
               >
                 <img
-                  src={product.images[activeImg]}
+                  src={productImageSrc(product.images, activeImg)}
                   alt={product.name}
+                  onError={handleProductImageError}
                   className="h-full w-full object-cover transition-transform duration-200"
                   style={zoom ? { transformOrigin: `${zoomPos.x}% ${zoomPos.y}%`, transform: 'scale(1.8)' } : undefined}
                 />
@@ -216,7 +215,7 @@ export function ProductView({
                         activeImg === i ? 'border-foreground' : 'border-transparent hover:border-foreground/40'
                       }`}
                     >
-                      <img src={img} alt={`${product.name} ${i + 1}`} className="h-full w-full object-cover" />
+                      <img src={img} alt={`${product.name} ${i + 1}`} onError={handleProductImageError} className="h-full w-full object-cover" />
                     </button>
                   ))}
                 </div>
@@ -262,41 +261,6 @@ export function ProductView({
               </div>
 
               <p className="mt-5 text-sm text-muted-foreground leading-relaxed">{product.description}</p>
-
-              {/* Colors */}
-              <div className="mt-6">
-                <p className="text-xs tracking-[0.1em] uppercase text-muted-foreground mb-2.5">
-                  Color{color && <span className="text-foreground normal-case tracking-normal ml-1">— {color}</span>}
-                </p>
-                <div className="flex items-center gap-3 flex-wrap">
-                  {product.colors.map((c) => {
-                    const active = color === c
-                    return (
-                      <button
-                        key={c}
-                        type="button"
-                        onClick={() => {
-                          setColor(c)
-                          // Switch image to reflect the variant
-                          if (product.images.length > 1) {
-                            setActiveImg((prev) => (prev === 0 ? 1 : 0))
-                          }
-                        }}
-                        title={c}
-                        aria-label={`Select color ${c}`}
-                        aria-pressed={active}
-                        className={`relative rounded-full transition-all outline-none ${
-                          active
-                            ? 'ring-2 ring-foreground ring-offset-2 ring-offset-background'
-                            : 'ring-1 ring-border hover:ring-foreground/50'
-                        }`}
-                      >
-                        <ColorDot color={c} size={32} />
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
 
               {/* Size selector */}
               <div className="mt-6">

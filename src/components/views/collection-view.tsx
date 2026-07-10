@@ -5,7 +5,7 @@ import { motion } from 'framer-motion'
 import { SlidersHorizontal, X, ChevronDown } from 'lucide-react'
 import { ProductCard } from '@/components/product-card'
 import { Button } from '@/components/ui/button'
-import { ColorDot, EmptyState, ProductGridSkeleton } from '@/components/ui-primitives'
+import { EmptyState, ProductGridSkeleton } from '@/components/ui-primitives'
 import type { Product, ViewKey } from '@/lib/types'
 import { formatPrice } from '@/lib/format'
 
@@ -52,7 +52,6 @@ export function CollectionView({
   const [section, setSection] = React.useState<string>('all')
   const [sort, setSort] = React.useState<SortKey>('featured')
   const [priceMax, setPriceMax] = React.useState<number>(150)
-  const [colors, setColors] = React.useState<string[]>([])
   const [sizes, setSizes] = React.useState<string[]>([])
   const [inStockOnly, setInStockOnly] = React.useState(false)
   const [showFilters, setShowFilters] = React.useState(false)
@@ -70,13 +69,6 @@ export function CollectionView({
     return () => clearTimeout(t)
   }, [section, category, collection])
 
-  // All available colors
-  const allColors = React.useMemo(() => {
-    const set = new Set<string>()
-    products.forEach((p) => p.colors.forEach((c) => set.add(c)))
-    return Array.from(set)
-  }, [products])
-
   const filtered = React.useMemo(() => {
     let list = products.slice()
     if (category !== 'ALL') list = list.filter((p) => p.category === category)
@@ -87,7 +79,6 @@ export function CollectionView({
     if (section === 'limited') list = list.filter((p) => p.badge === 'LIMITED')
     if (inStockOnly) list = list.filter((p) => p.inStock && p.stockQty > 0)
     list = list.filter((p) => p.price <= priceMax)
-    if (colors.length) list = list.filter((p) => p.colors.some((c) => colors.includes(c)))
     if (sizes.length) list = list.filter((p) => p.sizes.some((s) => sizes.includes(s)))
     // Sort
     switch (sort) {
@@ -110,12 +101,11 @@ export function CollectionView({
         list.sort((a, b) => Number(b.featured) - Number(a.featured) || b.reviews - a.reviews)
     }
     return list
-  }, [products, category, collection, section, inStockOnly, priceMax, colors, sizes, sort])
+  }, [products, category, collection, section, inStockOnly, priceMax, sizes, sort])
 
   const activeFilterCount =
     (category !== 'ALL' ? 1 : 0) +
     (collection !== 'ALL' ? 1 : 0) +
-    colors.length +
     sizes.length +
     (inStockOnly ? 1 : 0) +
     (priceMax < 150 ? 1 : 0)
@@ -123,7 +113,6 @@ export function CollectionView({
   function clearAll() {
     setCategory('ALL')
     setCollection('ALL')
-    setColors([])
     setSizes([])
     setInStockOnly(false)
     setPriceMax(150)
@@ -269,21 +258,8 @@ export function CollectionView({
               </label>
             </div>
 
-            {/* Colors + Sizes */}
+            {/* Sizes */}
             <div>
-              <h4 className="text-xs tracking-[0.1em] uppercase font-semibold mb-3">Color</h4>
-              <div className="flex flex-wrap gap-2 mb-5">
-                {allColors.map((c) => (
-                  <button
-                    key={c}
-                    onClick={() => setColors((p) => (p.includes(c) ? p.filter((x) => x !== c) : [...p, c]))}
-                    className={`rounded-full transition-all ${colors.includes(c) ? 'ring-2 ring-foreground ring-offset-2 ring-offset-background' : 'ring-1 ring-border'}`}
-                    title={c}
-                  >
-                    <ColorDot color={c} size={22} />
-                  </button>
-                ))}
-              </div>
               <h4 className="text-xs tracking-[0.1em] uppercase font-semibold mb-3">Size</h4>
               <div className="flex flex-wrap gap-2">
                 {SIZES.map((s) => (

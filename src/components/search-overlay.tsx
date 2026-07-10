@@ -5,8 +5,9 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { Search, X, TrendingUp, Clock, ArrowRight } from 'lucide-react'
 import type { Product, ViewKey } from '@/lib/types'
 import { formatPrice } from '@/lib/format'
-import { ColorDot, EmptyState } from '@/components/ui-primitives'
+import { EmptyState } from '@/components/ui-primitives'
 import { useWishlist } from '@/components/wishlist-provider'
+import { productImageSrc, handleProductImageError } from '@/lib/image'
 
 const TRENDING = ['CULTURE HOODIE', 'APSARA TEE', 'CARGO PANTS', 'FW26', 'LIMITED']
 const POPULAR_CATEGORIES = [
@@ -50,8 +51,7 @@ export function SearchOverlay({ open, onClose, onOpenProduct, onNavigate, produc
           p.name.toLowerCase().includes(lower) ||
           p.category.toLowerCase().includes(lower) ||
           (p.collection || '').toLowerCase().includes(lower) ||
-          p.description.toLowerCase().includes(lower) ||
-          p.colors.some((c) => c.toLowerCase().includes(lower))
+          p.description.toLowerCase().includes(lower)
       )
       .slice(0, 6)
   }, [q, products])
@@ -122,7 +122,7 @@ export function SearchOverlay({ open, onClose, onOpenProduct, onNavigate, produc
                 autoFocus
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Search FITTED® — pieces, collections, colors"
+                placeholder="Search FITTED® — pieces, collections, categories"
                 className="flex-1 bg-transparent text-base focus:outline-none placeholder:text-muted-foreground"
               />
               <button onClick={onClose} aria-label="Close search" className="p-1.5 hover:bg-muted rounded-full">
@@ -222,18 +222,13 @@ export function SearchOverlay({ open, onClose, onOpenProduct, onNavigate, produc
                             onClick={() => openProduct(p.slug)}
                             className="w-full flex items-center gap-4 px-3 py-2.5 hover:bg-secondary/50 rounded-lg transition-colors text-left group"
                           >
-                            <img src={p.images[0]} alt={p.name} className="h-12 w-10 object-cover bg-muted rounded" />
+                            <img src={productImageSrc(p.images, 0)} alt={p.name} onError={handleProductImageError} className="h-12 w-10 object-cover bg-muted rounded" />
                             <div className="flex-1 min-w-0">
                               <p className="text-sm font-semibold truncate">{p.name}</p>
                               <p className="text-xs text-muted-foreground">
                                 {p.category}
                                 {p.collection ? ` · ${p.collection}` : ''}
                               </p>
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                              {p.colors.slice(0, 3).map((c) => (
-                                <ColorDot key={c} color={c} size={12} />
-                              ))}
                             </div>
                             <span className="text-sm font-semibold whitespace-nowrap">{formatPrice(p.price)}</span>
                             {has(p.id) && <span className="h-1.5 w-1.5 rounded-full bg-foreground" />}
@@ -256,8 +251,9 @@ export function SearchOverlay({ open, onClose, onOpenProduct, onNavigate, produc
                     >
                       <div className="aspect-[4/5] overflow-hidden bg-muted rounded-lg">
                         <img
-                          src={activePreview.images[0]}
+                          src={productImageSrc(activePreview.images, 0)}
                           alt={activePreview.name}
+                          onError={handleProductImageError}
                           className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                         />
                       </div>

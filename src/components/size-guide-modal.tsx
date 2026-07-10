@@ -3,6 +3,7 @@
 import * as React from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, Ruler, Check } from 'lucide-react'
+import { useEscapeKey } from '@/hooks/use-escape-key'
 import type { ProductFit } from '@/lib/types'
 
 interface SizeGuideModalProps {
@@ -41,6 +42,8 @@ export function SizeGuideModal({ open, onClose, fit }: SizeGuideModalProps) {
   const [height, setHeight] = React.useState('')
   const [weight, setWeight] = React.useState('')
   const recommendation = recommendSize(Number(height), Number(weight))
+
+  useEscapeKey(open, onClose)
 
   return (
     <AnimatePresence>

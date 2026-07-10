@@ -6,8 +6,9 @@ import { Star, Heart, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Product } from '@/lib/types'
 import { formatPrice } from '@/lib/format'
-import { ColorDot, StockIndicator } from '@/components/ui-primitives'
+import { StockIndicator } from '@/components/ui-primitives'
 import { useWishlist } from '@/components/wishlist-provider'
+import { productImageSrc, handleProductImageError } from '@/lib/image'
 
 interface ProductCardProps {
   product: Product
@@ -36,6 +37,7 @@ export function ProductCard({ product, index = 0, onOpen, onQuickAdd }: ProductC
     const result = await toggle(product.id)
     if (result === 'added') toast.success('Saved to Wishlist')
     else if (result === 'removed') toast.success('Removed from Wishlist')
+    else if (result === 'error') toast.error('Could not update your wishlist. Please try again.')
     // 'gated' → auth modal opened by provider; no toast needed
   }
 
@@ -53,17 +55,31 @@ export function ProductCard({ product, index = 0, onOpen, onQuickAdd }: ProductC
       transition={{ duration: 0.4, delay: Math.min(index * 0.06, 0.3) }}
       className="group relative"
     >
-      <div onClick={() => onOpen(product.slug)} className="block w-full text-left cursor-pointer" role="button" tabIndex={0} aria-label={product.name} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(product.slug) }}>
+      <div
+        onClick={() => onOpen(product.slug)}
+        className="block w-full text-left cursor-pointer"
+        role="button"
+        tabIndex={0}
+        aria-label={product.name}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            onOpen(product.slug)
+          }
+        }}
+      >
         <div className="relative aspect-[4/5] overflow-hidden bg-muted">
           <img
-            src={product.images[0]}
+            src={productImageSrc(product.images, 0)}
             alt={product.name}
+            onError={handleProductImageError}
             className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
           />
           {product.images[1] && (
             <img
-              src={product.images[1]}
+              src={productImageSrc(product.images, 1)}
               alt={product.name}
+              onError={handleProductImageError}
               className="absolute inset-0 h-full w-full object-cover opacity-0 transition-opacity duration-500 group-hover:opacity-100"
             />
           )}
@@ -133,17 +149,6 @@ export function ProductCard({ product, index = 0, onOpen, onQuickAdd }: ProductC
               <span className="text-[11px] text-muted-foreground">
                 {product.rating.toFixed(1)} ({product.reviews})
               </span>
-            </div>
-            {/* Color dots + stock */}
-            <div className="flex items-center gap-2 mt-2">
-              <div className="flex items-center gap-1">
-                {product.colors.slice(0, 4).map((c) => (
-                  <ColorDot key={c} color={c} size={12} />
-                ))}
-                {product.colors.length > 4 && (
-                  <span className="text-[10px] text-muted-foreground">+{product.colors.length - 4}</span>
-                )}
-              </div>
             </div>
             <div className="mt-1.5">
               <StockIndicator qty={product.stockQty} />

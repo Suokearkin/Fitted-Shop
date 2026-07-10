@@ -4,7 +4,6 @@ import { db } from '@/lib/db'
 function serialize(p: Record<string, unknown>) {
   return {
     ...p,
-    colors: (p.colors as string).split(','),
     sizes: (p.sizes as string).split(','),
     images: (p.images as string).split(','),
   }

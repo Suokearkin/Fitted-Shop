@@ -1,11 +1,14 @@
 // FITTED® streetwear e-commerce schema
 
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  // "native" for local dev; rhel-openssl-3.0.x covers Vercel's serverless build/runtime image
+  // so a stale or cross-platform node_modules cache can't ship an engine binary Vercel can't run.
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "mysql"
   url      = env("DATABASE_URL")
 }
 
@@ -13,18 +16,17 @@ model Product {
   id          String   @id @default(cuid())
   name        String
   slug        String   @unique
-  description String
+  description String   @db.Text
   price       Float
   compareAtPrice Float? // original price for sale display
   category    String   // TOPS, BOTTOMS, OUTERWEAR, ACCESSORIES
   collection  String?  // FW26, SS26, CORE, etc.
   fit         String   // SMALL, TRUE_TO_SIZE, BAGGY
   material    String?  // e.g. "100% Cotton 240gsm"
-  care        String?  // care instructions
+  care        String?  @db.Text // care instructions
   modelInfo   String?  // e.g. "Male: 188cm, wears M"
-  colors      String   // comma-separated
   sizes       String   // comma-separated e.g. "S,M,L,XL,XXL"
-  images      String   // comma-separated image paths
+  images      String   @db.Text // comma-separated image paths
   badge       String?  // NEW, LIMITED, BESTSELLER, SALE
   rating      Float    @default(4.8)
   reviews     Int      @default(0)
@@ -56,7 +58,6 @@ model CartItem {
   productId String
   product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
   size      String
-  color     String   @default("")
   qty       Int      @default(1)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -101,13 +102,13 @@ model ProductReview {
   authorName  String
   rating      Int      // 1-5
   title       String   @default("")
-  body        String
+  body        String   @db.Text
   sizeFeedback String?
   comfort     Int?
   material    Int?
   verified    Boolean  @default(true)
   helpful     Int      @default(0)
-  imagesJson  String?
+  imagesJson  String?  @db.Text
   createdAt   DateTime @default(now())
 
   @@index([productId])
@@ -122,11 +123,13 @@ model Order {
   zip        String
   country    String
   total      Float
-  status     String   @default("PENDING") // CONFIRMED, PREPARING, PACKED, SHIPPED, DELIVERED
-  itemsJson  String
+  status     String   @default("PENDING") // PENDING, AWAITING_PAYMENT, PROCESSING, SHIPPED, DELIVERED, CANCELLED, FAILED, REFUNDED
+  paymentStatus String @default("PENDING") // PENDING, PAID, FAILED, CANCELLED, REFUNDED
+  itemsJson  String   @db.Text
   userId     String?
   user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   phone          String?
   deliveryMethod String?
@@ -134,11 +137,74 @@ model Order {
   discountCode   String?
   discountAmount Float   @default(0)
   currency       String  @default("USD")
-  metadataJson   String?
-  trackingJson   String? // timeline of status updates
+  metadataJson   String? @db.Text
+  trackingJson   String? @db.Text // timeline of status updates
+
+  payments Payment[]
+  refunds  Refund[]
 
   @@index([userId])
   @@index([email])
+}
+
+model Payment {
+  id            String   @id @default(cuid())
+  orderId       String
+  order         Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  tranId        String   @unique // our merchant tran_id sent to PayWay (<=20 chars)
+  merchantId    String   // ABA_PAYWAY_MERCHANT_ID used at creation time, for audit if it rotates
+  paymentMethod String   // cards, abapay_khqr, abapay_khqr_deeplink
+  status        String   @default("PENDING") // PENDING, PAID, FAILED, CANCELLED, REFUNDED
+  amount        Float
+  currency      String   @default("USD")
+
+  gatewayTranId     String? // status.tran_id echoed back by PayWay, if different from ours
+  apv               String? // ABA approval/reference number
+  paymentTime       DateTime?
+  rawCreateResponse String? @db.Text // full JSON from purchase API, for debugging
+  rawCallbackJson   String? @db.Text // full JSON body received on webhook, for debugging/replay
+  checkedAt         DateTime? // last time check-transaction-2 was polled
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  refunds Refund[]
+
+  @@index([orderId])
+  @@index([status])
+}
+
+model Refund {
+  id        String   @id @default(cuid())
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  paymentId String?
+  payment   Payment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  reason        String // WRONG_SIZE, WRONG_ITEM, DAMAGED, DEFECTIVE, CHANGED_MIND, OTHER
+  customerNotes String? @db.Text
+
+  status             String    @default("PENDING_REVIEW") // PENDING_REVIEW, APPROVED, REJECTED, REFUNDED
+  adminNotes         String?   @db.Text
+  reviewedByUserId   String?
+  reviewedAt         DateTime?
+
+  requestedAmount Float
+  refundedAmount  Float?
+
+  // Dormant v2 fields — unused by v1 (which just flips statuses manually), present so a future
+  // real ABA refund API integration needs no schema migration.
+  gatewayRefundRef    String?
+  gatewayRequestJson  String? @db.Text
+  gatewayResponseJson String? @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([orderId])
+  @@index([status])
 }
 
 model Address {
@@ -182,7 +248,7 @@ model Notification {
   sessionId String?
   type      String   // ORDER, SHIPPING, PROMO, RESTOCK, DROP
   title     String
-  body      String
+  body      String   @db.Text
   read      Boolean  @default(false)
   link      String?
   createdAt DateTime @default(now())
@@ -202,7 +268,7 @@ model ContactMessage {
   name      String
   email     String
   subject   String
-  message   String
+  message   String   @db.Text
   createdAt DateTime @default(now())
 }
 
@@ -210,7 +276,7 @@ model HelpArticle {
   id        String   @id @default(cuid())
   category  String   // SHIPPING, RETURNS, EXCHANGE, SIZE, FAQ, ORDER
   title     String
-  body      String
+  body      String   @db.Text
   order     Int      @default(0)
   createdAt DateTime @default(now())
 
@@ -233,4 +299,5 @@ model User {
   wishlist     Wishlist[]
   recentlyViewed RecentlyViewed[]
   reviews      ProductReview[]
+  refunds      Refund[]
 }

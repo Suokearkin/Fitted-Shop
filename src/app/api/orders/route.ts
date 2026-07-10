@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
       discountAmount?: number
       currency?: string
       estimatedDelivery?: string
-      items: Array<{ name: string; size: string; color?: string; qty: number; price: number }>
+      items: Array<{ productId?: string; name: string; size: string; qty: number; price: number }>
       total: number
     }
     const {
@@ -65,6 +65,9 @@ export async function POST(req: NextRequest) {
     const session = await getServerSession(authOptions)
     const userId = (session?.user as { id?: string } | undefined)?.id || null
 
+    // cartSessionId lets the (server-to-server, cookie-less) PayWay webhook clear
+    // a guest's cart later, once payment is confirmed.
+    const cartSessionId = req.cookies.get(CART_COOKIE)?.value || null
     const metadataJson = JSON.stringify({
       province,
       district,
@@ -74,12 +77,13 @@ export async function POST(req: NextRequest) {
       deliveryNotes,
       saveAddress,
       estimatedDelivery,
+      cartSessionId,
     })
 
     const trackingJson = JSON.stringify([
-      { status: 'CONFIRMED', label: 'Order Confirmed', at: new Date().toISOString(), done: true },
-      { status: 'PREPARING', label: 'Preparing', at: null, done: false },
-      { status: 'PACKED', label: 'Packed', at: null, done: false },
+      { status: 'PENDING', label: 'Pending', at: new Date().toISOString(), done: true },
+      { status: 'AWAITING_PAYMENT', label: 'Awaiting Payment', at: null, done: false },
+      { status: 'PROCESSING', label: 'Processing', at: null, done: false },
       { status: 'SHIPPED', label: 'Shipped', at: null, done: false },
       { status: 'DELIVERED', label: 'Delivered', at: null, done: false },
     ])
@@ -93,7 +97,8 @@ export async function POST(req: NextRequest) {
         zip: postalCode || zip || '',
         country: country || '',
         total,
-        status: 'CONFIRMED',
+        status: 'AWAITING_PAYMENT',
+        paymentStatus: 'PENDING',
         itemsJson: JSON.stringify(items),
         userId,
         phone: phone || null,
@@ -107,25 +112,10 @@ export async function POST(req: NextRequest) {
       },
     })
 
-    // Create an order-confirmed notification
-    const sid = req.cookies.get(CART_COOKIE)?.value || ''
-    await db.notification.create({
-      data: {
-        userId,
-        sessionId: sid || null,
-        type: 'ORDER',
-        title: 'Order confirmed',
-        body: `Order #${order.id.slice(-8).toUpperCase()} — we're preparing your pieces.`,
-        link: 'orders',
-      },
-    })
-
-    // Clear the cart (scoped to user if logged in, else session)
-    if (userId) {
-      await db.cartItem.deleteMany({ where: { userId } })
-    } else if (sid) {
-      await db.cartItem.deleteMany({ where: { sessionId: sid, userId: null } })
-    }
+    // Note: the cart is NOT cleared here and no "confirmed" notification is sent yet —
+    // payment hasn't happened. Both happen once the PayWay webhook confirms payment
+    // (see /api/payments/payway/webhook), so an abandoned/failed payment leaves the
+    // cart intact for retry.
     return NextResponse.json({ success: true, orderId: order.id })
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 })

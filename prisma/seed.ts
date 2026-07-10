@@ -1,3 +1,4 @@
+import bcrypt from 'bcryptjs'
 import { db } from '@/lib/db'
 
 const products = [
@@ -14,7 +15,6 @@ const products = [
     material: '100% Combed Cotton, 240gsm',
     care: 'Machine wash cold. Do not bleach. Tumble dry low. Iron inside out.',
     modelInfo: 'Male: 188cm / 6\'2", wears size M | Female: 165cm / 5\'5", wears size S',
-    colors: 'Charcoal,Off-White,Black',
     sizes: 'S,M,L,XL,XXL',
     images: '/products/apsara-tee-1.png,/products/apsara-tee-2.png',
     badge: 'NEW',
@@ -39,7 +39,6 @@ const products = [
     material: '400gsm Brushed-Back Fleece, 80% Cotton / 20% Polyester',
     care: 'Machine wash cold inside out. Do not bleach. Tumble dry low. Do not iron print.',
     modelInfo: 'Male: 188cm / 6\'2", wears size L | Female: 165cm / 5\'5", wears size S',
-    colors: 'Black,Charcoal,Sand',
     sizes: 'S,M,L,XL,XXL',
     images: '/products/oversized-hoodie-1.png,/products/oversized-hoodie-2.png',
     badge: 'SALE',
@@ -64,7 +63,6 @@ const products = [
     material: '12oz Cotton Twill, 98% Cotton / 2% Elastane',
     care: 'Machine wash cold. Hang dry. Warm iron if needed.',
     modelInfo: 'Male: 188cm / 6\'2", wears size L | Female: 170cm / 5\'7", wears size S',
-    colors: 'Black,Olive,Slate',
     sizes: 'S,M,L,XL,XXL',
     images: '/products/cargo-pants-1.png,/products/cargo-pants-2.png',
     badge: 'LIMITED',
@@ -89,7 +87,6 @@ const products = [
     material: '100% Combed Cotton, 240gsm',
     care: 'Machine wash cold. Do not bleach. Tumble dry low.',
     modelInfo: 'Male: 188cm / 6\'2", wears size M | Female: 165cm / 5\'5", wears size S',
-    colors: 'Off-White,Black,Charcoal',
     sizes: 'S,M,L,XL,XXL',
     images: '/products/long-sleeve-tee-1.png,/products/long-sleeve-tee-2.png',
     badge: 'NEW',
@@ -114,7 +111,6 @@ const products = [
     material: '70% Merino Wool / 30% Acrylic',
     care: 'Hand wash cold. Reshape and dry flat. Do not twist.',
     modelInfo: 'One size fits most',
-    colors: 'Black,Charcoal,Cream',
     sizes: 'ONE SIZE',
     images: '/products/beanie-1.png',
     badge: null,
@@ -139,7 +135,6 @@ const products = [
     material: 'Water-Resistant Nylon, 100% Polyamide',
     care: 'Wipe clean with damp cloth. Do not machine wash.',
     modelInfo: 'Male: 188cm / 6\'2", wears size M | Female: 165cm / 5\'5", wears size XS',
-    colors: 'Black,Slate',
     sizes: 'S,M,L,XL',
     images: '/products/vest-1.png,/products/vest-2.png',
     badge: 'LIMITED',
@@ -258,6 +253,36 @@ async function main() {
     await db.helpArticle.create({ data: h })
     console.log(`  ✓ ${h.category}: ${h.title}`)
   }
+
+  console.log('Seeding admin user...')
+  const adminEmail = (process.env.ADMIN_EMAIL || 'admin@fitted.local').toLowerCase()
+  const adminPassword = process.env.ADMIN_PASSWORD || 'ChangeMe123!'
+  await db.user.upsert({
+    where: { email: adminEmail },
+    update: { role: 'ADMIN' },
+    create: {
+      email: adminEmail,
+      name: 'Admin',
+      password: await bcrypt.hash(adminPassword, 10),
+      role: 'ADMIN',
+    },
+  })
+  console.log(`  ✓ admin user ready: ${adminEmail}`)
+
+  console.log('Seeding staff user...')
+  const staffEmail = (process.env.STAFF_EMAIL || 'staff@fitted.local').toLowerCase()
+  const staffPassword = process.env.STAFF_PASSWORD || 'ChangeMe123!'
+  await db.user.upsert({
+    where: { email: staffEmail },
+    update: { role: 'STAFF' },
+    create: {
+      email: staffEmail,
+      name: 'Staff',
+      password: await bcrypt.hash(staffPassword, 10),
+      role: 'STAFF',
+    },
+  })
+  console.log(`  ✓ staff user ready: ${staffEmail}`)
 
   console.log('Seed complete.')
 }

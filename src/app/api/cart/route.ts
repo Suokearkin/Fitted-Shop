@@ -27,18 +27,15 @@ function cartWhere(sid: string, userId: string | null) {
 function serialize(item: {
   id: string
   size: string
-  color: string
   qty: number
-  product: Record<string, unknown> & { colors: string; sizes: string; images: string }
+  product: Record<string, unknown> & { sizes: string; images: string }
 }) {
   return {
     id: item.id,
     size: item.size,
-    color: item.color,
     qty: item.qty,
     product: {
       ...item.product,
-      colors: item.product.colors.split(','),
       sizes: item.product.sizes.split(','),
       images: item.product.images.split(','),
     } as unknown,
@@ -72,10 +69,9 @@ export async function POST(req: NextRequest) {
   const userId = (session?.user as { id?: string } | undefined)?.id || null
 
   const body = await req.json()
-  const { productId, size, color = '', qty = 1 } = body as {
+  const { productId, size, qty = 1 } = body as {
     productId: string
     size: string
-    color?: string
     qty?: number
   }
 
@@ -83,9 +79,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'productId and size are required' }, { status: 400 })
   }
 
-  // Upsert: same product + size + color
+  // Upsert: same product + size
   const existing = await db.cartItem.findFirst({
-    where: { ...cartWhere(sid, userId), productId, size, color },
+    where: { ...cartWhere(sid, userId), productId, size },
   })
   let item
   if (existing) {
@@ -96,7 +92,7 @@ export async function POST(req: NextRequest) {
     })
   } else {
     item = await db.cartItem.create({
-      data: { sessionId: sid, userId, productId, size, color, qty },
+      data: { sessionId: sid, userId, productId, size, qty },
       include: { product: true },
     })
   }
@@ -151,7 +147,7 @@ export async function PUT(req: NextRequest) {
   })
   for (const g of guestItems) {
     const existing = await db.cartItem.findFirst({
-      where: { userId, productId: g.productId, size: g.size, color: g.color },
+      where: { userId, productId: g.productId, size: g.size },
     })
     if (existing) {
       await db.cartItem.update({

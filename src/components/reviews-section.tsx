@@ -45,6 +45,8 @@ export function ReviewsSection({ productId, rating, reviewCount }: ReviewsSectio
         const data = await res.json()
         setReviews(data.reviews || [])
       }
+    } catch {
+      /* leave reviews empty — the section already renders a "no reviews yet" state */
     } finally {
       setLoading(false)
     }
@@ -80,16 +82,24 @@ export function ReviewsSection({ productId, rating, reviewCount }: ReviewsSectio
       } else {
         toast.error('Failed to submit review')
       }
+    } catch {
+      toast.error('Network error — please try again')
     } finally {
       setSubmitting(false)
     }
   }
 
   async function voteHelpful(id: string) {
-    const res = await fetch(`/api/reviews?id=${id}`, { method: 'PATCH', credentials: 'include' })
-    if (res.ok) {
-      const data = await res.json()
-      setReviews((prev) => prev.map((r) => (r.id === id ? { ...r, helpful: data.helpful } : r)))
+    try {
+      const res = await fetch(`/api/reviews?id=${id}`, { method: 'PATCH', credentials: 'include' })
+      if (res.ok) {
+        const data = await res.json()
+        setReviews((prev) => prev.map((r) => (r.id === id ? { ...r, helpful: data.helpful } : r)))
+      } else {
+        toast.error('Could not register your vote. Please try again.')
+      }
+    } catch {
+      toast.error('Network error — please try again')
     }
   }
 
@@ -176,13 +186,17 @@ export function ReviewsSection({ productId, rating, reviewCount }: ReviewsSectio
                 ))}
               </div>
             </div>
+            <label htmlFor="review-title" className="sr-only">Review title</label>
             <input
+              id="review-title"
               value={form.title}
               onChange={(e) => setForm({ ...form, title: e.target.value })}
               placeholder="Review title (optional)"
               className="w-full bg-transparent border border-border px-3 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
             />
+            <label htmlFor="review-body" className="sr-only">Your review</label>
             <textarea
+              id="review-body"
               required
               value={form.body}
               onChange={(e) => setForm({ ...form, body: e.target.value })}
@@ -192,8 +206,9 @@ export function ReviewsSection({ productId, rating, reviewCount }: ReviewsSectio
             />
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <label className="text-[11px] uppercase tracking-[0.1em] text-muted-foreground mb-1.5 block">Size</label>
+                <label htmlFor="review-size" className="text-[11px] uppercase tracking-[0.1em] text-muted-foreground mb-1.5 block">Size</label>
                 <select
+                  id="review-size"
                   value={form.sizeFeedback}
                   onChange={(e) => setForm({ ...form, sizeFeedback: e.target.value })}
                   className="w-full bg-transparent border border-border px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
@@ -205,8 +220,9 @@ export function ReviewsSection({ productId, rating, reviewCount }: ReviewsSectio
                 </select>
               </div>
               <div>
-                <label className="text-[11px] uppercase tracking-[0.1em] text-muted-foreground mb-1.5 block">Comfort</label>
+                <label htmlFor="review-comfort" className="text-[11px] uppercase tracking-[0.1em] text-muted-foreground mb-1.5 block">Comfort</label>
                 <select
+                  id="review-comfort"
                   value={form.comfort}
                   onChange={(e) => setForm({ ...form, comfort: Number(e.target.value) })}
                   className="w-full bg-transparent border border-border px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
@@ -217,8 +233,9 @@ export function ReviewsSection({ productId, rating, reviewCount }: ReviewsSectio
                 </select>
               </div>
               <div>
-                <label className="text-[11px] uppercase tracking-[0.1em] text-muted-foreground mb-1.5 block">Material</label>
+                <label htmlFor="review-material" className="text-[11px] uppercase tracking-[0.1em] text-muted-foreground mb-1.5 block">Material</label>
                 <select
+                  id="review-material"
                   value={form.material}
                   onChange={(e) => setForm({ ...form, material: Number(e.target.value) })}
                   className="w-full bg-transparent border border-border px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring"

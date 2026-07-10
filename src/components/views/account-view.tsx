@@ -2,7 +2,6 @@
 
 import * as React from 'react'
 import { motion } from 'framer-motion'
-import { useRouter } from 'next/navigation'
 import {
   User,
   Package,
@@ -15,10 +14,11 @@ import {
   LogOut,
   ChevronRight,
 } from 'lucide-react'
-import { useSession, signOut } from 'next-auth/react'
+import { useSession } from 'next-auth/react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui-primitives'
+import { useLogout } from '@/hooks/use-logout'
 import type { ViewKey } from '@/lib/types'
 
 interface AccountViewProps {
@@ -38,6 +38,7 @@ const SECTIONS = [
 
 export function AccountView({ onNavigate }: AccountViewProps) {
   const { data: session, status } = useSession()
+  const { logout, loggingOut } = useLogout(onNavigate)
 
   if (status === 'loading') {
     return (
@@ -60,7 +61,7 @@ export function AccountView({ onNavigate }: AccountViewProps) {
           title="Sign in to your account"
           message="Access your orders, wishlist, addresses and payment methods."
           actionLabel="Sign In"
-          onAction={() => window.dispatchEvent(new CustomEvent('fitted:open-auth', { detail: 'login' }))}
+          onAction={() => window.dispatchEvent(new CustomEvent('fitted:open-auth', { detail: { mode: 'login', message: 'Sign in to access your account.' } }))}
         />
       </div>
     )
@@ -85,11 +86,8 @@ export function AccountView({ onNavigate }: AccountViewProps) {
           variant="outline"
           size="sm"
           className="ml-auto tracking-[0.1em] h-9"
-          onClick={() => {
-            signOut({ redirect: false })
-            toast.success('Signed out')
-            setTimeout(() => onNavigate('home'), 300)
-          }}
+          onClick={logout}
+          disabled={loggingOut}
         >
           <LogOut className="h-4 w-4 mr-2" /> Sign Out
         </Button>

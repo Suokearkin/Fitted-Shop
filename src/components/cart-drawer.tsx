@@ -4,8 +4,11 @@ import * as React from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, Plus, Minus, Trash2, ShoppingBag, ArrowRight, Lock } from 'lucide-react'
 import { useSession } from 'next-auth/react'
+import { toast } from 'sonner'
 import { useCart } from '@/components/cart-provider'
 import { formatPrice } from '@/lib/format'
+import { useEscapeKey } from '@/hooks/use-escape-key'
+import { productImageSrc, handleProductImageError } from '@/lib/image'
 import type { ViewKey } from '@/lib/types'
 
 interface CartDrawerProps {
@@ -17,6 +20,24 @@ interface CartDrawerProps {
 export function CartDrawer({ open, onClose, onNavigate }: CartDrawerProps) {
   const { items, update, remove, loading } = useCart()
   const { status } = useSession()
+
+  useEscapeKey(open, onClose)
+
+  async function handleUpdate(id: string, qty: number) {
+    try {
+      await update(id, qty)
+    } catch {
+      toast.error('Could not update quantity. Please try again.')
+    }
+  }
+
+  async function handleRemove(id: string) {
+    try {
+      await remove(id)
+    } catch {
+      toast.error('Could not remove item. Please try again.')
+    }
+  }
 
   const subtotal = items.reduce((sum, i) => sum + i.qty * i.product.price, 0)
   const freeShippingThreshold = 99
@@ -109,8 +130,9 @@ export function CartDrawer({ open, onClose, onNavigate }: CartDrawerProps) {
                       <div key={item.id} className="flex gap-3">
                         <div className="h-24 w-20 shrink-0 overflow-hidden bg-muted">
                           <img
-                            src={item.product.images[0]}
+                            src={productImageSrc(item.product.images, 0)}
                             alt={item.product.name}
+                            onError={handleProductImageError}
                             className="h-full w-full object-cover"
                           />
                         </div>
@@ -120,11 +142,10 @@ export function CartDrawer({ open, onClose, onNavigate }: CartDrawerProps) {
                               <p className="text-sm font-semibold truncate">{item.product.name}</p>
                               <p className="text-xs text-muted-foreground mt-0.5">
                                 Size: {item.size}
-                                {item.color && <span> · Color: {item.color}</span>}
                               </p>
                             </div>
                             <button
-                              onClick={() => remove(item.id)}
+                              onClick={() => handleRemove(item.id)}
                               disabled={loading}
                               className="text-muted-foreground hover:text-foreground p-1"
                               aria-label="Remove item"
@@ -135,7 +156,7 @@ export function CartDrawer({ open, onClose, onNavigate }: CartDrawerProps) {
                           <div className="mt-3 flex items-center justify-between">
                             <div className="flex items-center border border-border">
                               <button
-                                onClick={() => update(item.id, item.qty - 1)}
+                                onClick={() => handleUpdate(item.id, item.qty - 1)}
                                 disabled={loading}
                                 className="p-1.5 hover:bg-muted"
                                 aria-label="Decrease quantity"
@@ -144,7 +165,7 @@ export function CartDrawer({ open, onClose, onNavigate }: CartDrawerProps) {
                               </button>
                               <span className="px-3 text-xs font-medium">{item.qty}</span>
                               <button
-                                onClick={() => update(item.id, item.qty + 1)}
+                                onClick={() => handleUpdate(item.id, item.qty + 1)}
                                 disabled={loading}
                                 className="p-1.5 hover:bg-muted"
                                 aria-label="Increase quantity"

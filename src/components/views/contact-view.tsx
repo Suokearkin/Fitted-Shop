@@ -71,10 +71,11 @@ export function ContactView() {
                 <form onSubmit={handleSubmit} className="space-y-5">
                   <div className="grid sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="text-xs tracking-ultra text-muted-foreground mb-2 block">
+                      <label htmlFor="contact-name" className="text-xs tracking-ultra text-muted-foreground mb-2 block">
                         NAME
                       </label>
                       <input
+                        id="contact-name"
                         required
                         value={form.name}
                         onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -83,10 +84,11 @@ export function ContactView() {
                       />
                     </div>
                     <div>
-                      <label className="text-xs tracking-ultra text-muted-foreground mb-2 block">
+                      <label htmlFor="contact-email" className="text-xs tracking-ultra text-muted-foreground mb-2 block">
                         EMAIL
                       </label>
                       <input
+                        id="contact-email"
                         required
                         type="email"
                         value={form.email}
@@ -97,14 +99,15 @@ export function ContactView() {
                     </div>
                   </div>
                   <div>
-                    <label className="text-xs tracking-ultra text-muted-foreground mb-2 block">
+                    <span className="text-xs tracking-ultra text-muted-foreground mb-2 block">
                       SUBJECT
-                    </label>
-                    <div className="flex flex-wrap gap-2">
+                    </span>
+                    <div className="flex flex-wrap gap-2" role="group" aria-label="Subject">
                       {SUBJECTS.map((s) => (
                         <button
                           key={s}
                           type="button"
+                          aria-pressed={form.subject === s}
                           onClick={() => setForm({ ...form, subject: s })}
                           className={`px-3 py-1.5 text-xs tracking-ultra font-medium border transition-colors ${
                             form.subject === s
@@ -118,10 +121,11 @@ export function ContactView() {
                     </div>
                   </div>
                   <div>
-                    <label className="text-xs tracking-ultra text-muted-foreground mb-2 block">
+                    <label htmlFor="contact-message" className="text-xs tracking-ultra text-muted-foreground mb-2 block">
                       MESSAGE
                     </label>
                     <textarea
+                      id="contact-message"
                       required
                       value={form.message}
                       onChange={(e) => setForm({ ...form, message: e.target.value })}

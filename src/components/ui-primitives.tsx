@@ -77,31 +77,6 @@ export function EmptyState({
   )
 }
 
-// Color dot helper
-export function ColorDot({ color, size = 16 }: { color: string; size?: number }) {
-  return (
-    <span
-      title={color}
-      className="inline-block rounded-full border border-black/10 dark:border-white/15"
-      style={{ width: size, height: size, backgroundColor: colorHex(color) }}
-    />
-  )
-}
-
-export function colorHex(name: string): string {
-  const map: Record<string, string> = {
-    Black: '#0a0a0a',
-    Charcoal: '#2b2b2b',
-    'Off-White': '#f3efe7',
-    Cream: '#efe8d8',
-    Sand: '#d4c4a4',
-    Olive: '#5a5c3a',
-    Slate: '#4a4e57',
-    White: '#ffffff',
-  }
-  return map[name] || '#999999'
-}
-
 // Stock badge
 export function StockIndicator({ qty }: { qty: number }) {
   if (qty === 0) {

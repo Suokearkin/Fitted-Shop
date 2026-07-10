@@ -2,10 +2,11 @@
 
 import * as React from 'react'
 import { motion } from 'framer-motion'
-import { Package, Truck, Check, Clock, Box, ChevronRight, ArrowLeft } from 'lucide-react'
+import { Package, Truck, Clock, CreditCard, ChevronRight, ArrowLeft, Ban } from 'lucide-react'
 import { useSession } from 'next-auth/react'
 import { EmptyState, Skeleton } from '@/components/ui-primitives'
-import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { RefundRequestDialog } from '@/components/refund-request-dialog'
 import { formatPrice } from '@/lib/format'
 import type { ViewKey, OrderItem } from '@/lib/types'
 
@@ -14,12 +15,13 @@ interface OrdersViewProps {
 }
 
 const TIMELINE = [
-  { status: 'CONFIRMED', label: 'Order Confirmed', icon: Check },
-  { status: 'PREPARING', label: 'Preparing', icon: Clock },
-  { status: 'PACKED', label: 'Packed', icon: Box },
+  { status: 'PENDING', label: 'Pending', icon: Clock },
+  { status: 'AWAITING_PAYMENT', label: 'Awaiting Payment', icon: CreditCard },
+  { status: 'PROCESSING', label: 'Processing', icon: Package },
   { status: 'SHIPPED', label: 'Shipped', icon: Truck },
   { status: 'DELIVERED', label: 'Delivered', icon: Package },
 ]
+const TERMINAL_STATUSES = ['CANCELLED', 'FAILED', 'REFUNDED']
 
 export function OrdersView({ onNavigate }: OrdersViewProps) {
   const { data: session, status } = useSession()
@@ -27,16 +29,26 @@ export function OrdersView({ onNavigate }: OrdersViewProps) {
   const [loading, setLoading] = React.useState(true)
   const [expanded, setExpanded] = React.useState<string | null>(null)
 
+  const [loadError, setLoadError] = React.useState(false)
+
+  const loadOrders = React.useCallback(() => {
+    setLoadError(false)
+    return fetch('/api/orders/user', { credentials: 'include' })
+      .then((r) => {
+        if (!r.ok) throw new Error('Failed to load orders')
+        return r.json()
+      })
+      .then((d) => setOrders(d.items || []))
+      .catch(() => setLoadError(true))
+  }, [])
+
   React.useEffect(() => {
     if (status === 'authenticated') {
-      fetch('/api/orders/user', { credentials: 'include' })
-        .then((r) => r.json())
-        .then((d) => setOrders(d.items || []))
-        .finally(() => setLoading(false))
+      loadOrders().finally(() => setLoading(false))
     } else {
       setLoading(false)
     }
-  }, [status])
+  }, [status, loadOrders])
 
   if (status === 'loading' || loading) {
     return (
@@ -56,7 +68,7 @@ export function OrdersView({ onNavigate }: OrdersViewProps) {
           title="Sign in to view orders"
           message="Your order history and tracking will appear here once you sign in."
           actionLabel="Sign In"
-          onAction={() => window.dispatchEvent(new CustomEvent('fitted:open-auth', { detail: 'login' }))}
+          onAction={() => window.dispatchEvent(new CustomEvent('fitted:open-auth', { detail: { mode: 'login', message: 'Sign in to view your orders.' } }))}
         />
       </div>
     )
@@ -72,7 +84,15 @@ export function OrdersView({ onNavigate }: OrdersViewProps) {
       </button>
       <h1 className="text-3xl sm:text-4xl font-black tracking-tight mb-8">Your Orders</h1>
 
-      {orders.length === 0 ? (
+      {loadError ? (
+        <EmptyState
+          icon={Package}
+          title="Couldn't load your orders"
+          message="Something went wrong on our end. Please try again."
+          actionLabel="Retry"
+          onAction={loadOrders}
+        />
+      ) : orders.length === 0 ? (
         <EmptyState
           icon={Package}
           title="No orders yet"
@@ -83,13 +103,18 @@ export function OrdersView({ onNavigate }: OrdersViewProps) {
       ) : (
         <div className="space-y-4">
           {orders.map((order) => {
-            const items: Array<{ name: string; size: string; color?: string; qty: number; price: number }> = JSON.parse(
-              order.itemsJson
-            )
-            const meta = order.estimatedDelivery ? JSON.parse('{"estimatedDelivery":"' + order.estimatedDelivery + '"}') : {}
+            let items: Array<{ name: string; size: string; qty: number; price: number }> = []
+            try {
+              items = JSON.parse(order.itemsJson)
+            } catch {
+              /* malformed record — render the order with an empty item list rather than crash */
+            }
+            const estimatedDelivery = order.estimatedDelivery || null
             const tracking = TIMELINE
+            const isTerminal = TERMINAL_STATUSES.includes(order.status)
             const currentIdx = tracking.findIndex((t) => t.status === order.status)
             const isOpen = expanded === order.id
+            const canRequestRefund = order.paymentStatus === 'PAID' && !order.refund
 
             return (
               <motion.div
@@ -114,9 +139,9 @@ export function OrdersView({ onNavigate }: OrdersViewProps) {
                     </p>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className="text-[10px] tracking-[0.1em] uppercase font-semibold px-2.5 py-1 border border-border">
-                      {order.status}
-                    </span>
+                    <Badge variant={order.status === 'REFUNDED' || order.status === 'CANCELLED' || order.status === 'FAILED' ? 'destructive' : 'secondary'}>
+                      {order.status.replace('_', ' ')}
+                    </Badge>
                     <ChevronRight className={`h-4 w-4 text-muted-foreground transition-transform ${isOpen ? 'rotate-90' : ''}`} />
                   </div>
                 </button>
@@ -129,6 +154,14 @@ export function OrdersView({ onNavigate }: OrdersViewProps) {
                     className="border-t border-border p-5 space-y-5"
                   >
                     {/* Tracking timeline */}
+                    {isTerminal ? (
+                      <div className="flex items-center gap-3 rounded-lg bg-muted/50 p-4">
+                        <Ban className="h-5 w-5 text-muted-foreground" />
+                        <p className="text-sm">
+                          This order is <span className="font-semibold">{order.status.toLowerCase()}</span>.
+                        </p>
+                      </div>
+                    ) : (
                     <div>
                       <h4 className="text-xs tracking-[0.1em] uppercase font-semibold mb-4">Tracking</h4>
                       <div className="relative">
@@ -162,9 +195,10 @@ export function OrdersView({ onNavigate }: OrdersViewProps) {
                         })}
                       </div>
                       <p className="text-xs text-muted-foreground mt-2">
-                        Estimated delivery: {meta.estimatedDelivery || '3–5 business days'}
+                        Estimated delivery: {estimatedDelivery || '3–5 business days'}
                       </p>
                     </div>
+                    )}
 
                     {/* Items */}
                     <div>
@@ -175,7 +209,7 @@ export function OrdersView({ onNavigate }: OrdersViewProps) {
                             <div>
                               <p className="font-medium">{item.name}</p>
                               <p className="text-xs text-muted-foreground">
-                                {item.color ? `${item.color} · ` : ''}Size {item.size} · Qty {item.qty}
+                                Size {item.size} · Qty {item.qty}
                               </p>
                             </div>
                             <span className="font-medium">{formatPrice(item.price * item.qty)}</span>
@@ -185,8 +219,21 @@ export function OrdersView({ onNavigate }: OrdersViewProps) {
                     </div>
 
                     <div className="flex items-center justify-between pt-2">
-                      <div className="text-sm">
-                        <p className="text-muted-foreground">Payment: {order.paymentMethod || 'card'}</p>
+                      <div className="text-sm space-y-1">
+                        <p className="text-muted-foreground">Payment: {order.paymentMethod || 'ABA PayWay'}</p>
+                        {order.refund ? (
+                          <Badge variant="secondary">Refund {order.refund.status.replace('_', ' ').toLowerCase()}</Badge>
+                        ) : canRequestRefund ? (
+                          <RefundRequestDialog
+                            orderId={order.id}
+                            onSubmitted={loadOrders}
+                            trigger={
+                              <button className="text-xs font-semibold uppercase tracking-[0.1em] underline underline-offset-4 text-muted-foreground hover:text-foreground">
+                                Request Refund
+                              </button>
+                            }
+                          />
+                        ) : null}
                       </div>
                       <p className="text-lg font-black">{formatPrice(order.total)}</p>
                     </div>

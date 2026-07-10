@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { X, Mail, Lock, User, Loader2, Info } from 'lucide-react'
 import { signIn } from 'next-auth/react'
 import { toast } from 'sonner'
+import { useEscapeKey } from '@/hooks/use-escape-key'
 
 interface AuthModalProps {
   open: boolean
@@ -23,6 +24,8 @@ export function AuthModal({ open, onClose, initialMode = 'login', message }: Aut
   React.useEffect(() => {
     if (open) setMode(initialMode)
   }, [open, initialMode])
+
+  useEscapeKey(open, onClose)
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -134,10 +137,11 @@ export function AuthModal({ open, onClose, initialMode = 'login', message }: Aut
               <form onSubmit={handleSubmit} className="space-y-4">
                 {mode === 'signup' && (
                   <div>
-                    <label className="text-xs tracking-[0.1em] uppercase text-muted-foreground mb-2 block">NAME</label>
+                    <label htmlFor="auth-name" className="text-xs tracking-[0.1em] uppercase text-muted-foreground mb-2 block">NAME</label>
                     <div className="relative">
                       <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                       <input
+                        id="auth-name"
                         required
                         value={name}
                         onChange={(e) => setName(e.target.value)}
@@ -148,10 +152,11 @@ export function AuthModal({ open, onClose, initialMode = 'login', message }: Aut
                   </div>
                 )}
                 <div>
-                  <label className="text-xs tracking-[0.1em] uppercase text-muted-foreground mb-2 block">EMAIL</label>
+                  <label htmlFor="auth-email" className="text-xs tracking-[0.1em] uppercase text-muted-foreground mb-2 block">EMAIL</label>
                   <div className="relative">
                     <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <input
+                      id="auth-email"
                       required
                       type="email"
                       value={email}
@@ -162,15 +167,17 @@ export function AuthModal({ open, onClose, initialMode = 'login', message }: Aut
                   </div>
                 </div>
                 <div>
-                  <label className="text-xs tracking-[0.1em] uppercase text-muted-foreground mb-2 block">PASSWORD</label>
+                  <label htmlFor="auth-password" className="text-xs tracking-[0.1em] uppercase text-muted-foreground mb-2 block">PASSWORD</label>
                   <div className="relative">
                     <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <input
+                      id="auth-password"
                       required
                       type="password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder={mode === 'signup' ? 'Min. 6 characters' : '••••••••'}
+                      minLength={mode === 'signup' ? 6 : undefined}
                       className="w-full bg-transparent border border-border pl-10 pr-3 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
                     />
                   </div>

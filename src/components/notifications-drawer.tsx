@@ -3,6 +3,7 @@
 import * as React from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, Bell, Check, Trash2, Package, Truck, Tag, Sparkles } from 'lucide-react'
+import { useEscapeKey } from '@/hooks/use-escape-key'
 import type { NotificationItem } from '@/lib/types'
 
 interface NotificationsDrawerProps {
@@ -21,6 +22,8 @@ const TYPE_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
 export function NotificationsDrawer({ open, onClose }: NotificationsDrawerProps) {
   const [items, setItems] = React.useState<NotificationItem[]>([])
   const [loading, setLoading] = React.useState(true)
+
+  useEscapeKey(open, onClose)
 
   const load = React.useCallback(async () => {
     try {

@@ -15,7 +15,6 @@ export interface Product {
   material: string | null
   care: string | null
   modelInfo: string | null
-  colors: string[]
   sizes: string[]
   images: string[]
   badge: string | null
@@ -32,7 +31,6 @@ export interface Product {
 export interface CartItem {
   id: string
   size: string
-  color: string
   qty: number
   product: Product
 }
@@ -91,12 +89,14 @@ export interface OrderItem {
   fullName: string
   total: number
   status: string
+  paymentStatus: string
   itemsJson: string
   paymentMethod: string | null
   deliveryMethod: string | null
   currency: string
   createdAt: string
   estimatedDelivery?: string
+  refund?: { status: string } | null
 }
 
 export type ViewKey =
@@ -108,6 +108,9 @@ export type ViewKey =
   | 'product'
   | 'checkout'
   | 'confirmation'
+  | 'payment-processing'
+  | 'payment-failed'
+  | 'payment-cancelled'
   | 'wishlist'
   | 'compare'
   | 'account'
@@ -131,5 +134,5 @@ export interface CompletedOrder {
   paymentMethod: string
   deliveryMethod: string
   estimatedDelivery: string
-  items: Array<{ name: string; size: string; color?: string; qty: number; price: number }>
+  items: Array<{ name: string; size: string; qty: number; price: number }>
 }

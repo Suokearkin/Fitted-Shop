@@ -2,7 +2,7 @@
 
 import * as React from 'react'
 import { motion } from 'framer-motion'
-import { ArrowRight, ArrowDown, Truck, RefreshCw, Sparkles, Star } from 'lucide-react'
+import { ArrowRight, ArrowDown, Truck, RefreshCw, Sparkles, Leaf, Recycle, Shield } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ProductCard } from '@/components/product-card'
 import type { Product, ViewKey } from '@/lib/types'
@@ -19,8 +19,16 @@ const TRUST = [
   { icon: Sparkles, label: 'LIMITED RUNS' },
 ]
 
+const EDITORIAL_PILLARS = [
+  { icon: Leaf, title: 'PREMIUM FABRICS', desc: 'Heavyweight cotton, brushed fleece, water-resistant nylon — chosen to last for years, not seasons.' },
+  { icon: Recycle, title: 'LIMITED RUNS', desc: "Every drop is produced in small batches. Once sold out, it's never restocked." },
+  { icon: Shield, title: 'BUILT TO LAST', desc: 'Reinforced seams, double-layer hoods, pre-shrunk fabrics — engineered for daily wear.' },
+]
+
 export function HomeView({ products, onNavigate, onOpenProduct }: HomeViewProps) {
   const featured = products.filter((p) => p.featured).slice(0, 4)
+  const heroProduct = featured[0] || products[0] || null
+  const fw26Count = products.filter((p) => p.collection === 'FW26').length
   const scrollToNext = () => {
     document.getElementById('featured')?.scrollIntoView({ behavior: 'smooth' })
   }
@@ -130,11 +138,18 @@ export function HomeView({ products, onNavigate, onOpenProduct }: HomeViewProps)
                   </span>
                   <ArrowDown className="h-4 w-4 animate-bounce" />
                 </button>
-                {/* Floating tag */}
-                <div className="absolute top-4 left-4 bg-background/90 backdrop-blur px-3 py-2">
-                  <p className="text-[10px] tracking-ultra text-muted-foreground">FW26 / LOOK 01</p>
-                  <p className="text-xs font-bold">CULTURE HOODIE</p>
-                </div>
+                {/* Floating tag — reflects the actual featured product, not a hardcoded name */}
+                {heroProduct && (
+                  <button
+                    onClick={() => onOpenProduct(heroProduct.slug)}
+                    className="absolute top-4 left-4 bg-background/90 backdrop-blur px-3 py-2 text-left hover:bg-background transition-colors"
+                  >
+                    <p className="text-[10px] tracking-ultra text-muted-foreground">
+                      {heroProduct.collection || 'FEATURED'}
+                    </p>
+                    <p className="text-xs font-bold">{heroProduct.name.toUpperCase()}</p>
+                  </button>
+                )}
               </div>
             </motion.div>
           </div>
@@ -193,7 +208,7 @@ export function HomeView({ products, onNavigate, onOpenProduct }: HomeViewProps)
               <div className="mt-8 grid grid-cols-3 gap-4">
                 {[
                   { stat: '240GSM', label: 'HEAVYWEIGHT COTTON' },
-                  { stat: '6', label: 'PIECES / FW26' },
+                  { stat: String(fw26Count), label: 'PIECES / FW26' },
                   { stat: '∞', label: 'CULTURE FORWARD' },
                 ].map((s) => (
                   <div key={s.label}>
@@ -264,52 +279,31 @@ export function HomeView({ products, onNavigate, onOpenProduct }: HomeViewProps)
         </div>
       </section>
 
-      {/* Reviews strip */}
+      {/* Editorial: the FITTED® standard — real brand content, not customer testimonials */}
       <section className="border-t border-border py-16 sm:py-24 bg-secondary/40">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-12">
-            <div className="flex items-center justify-center gap-1 mb-3">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <Star key={i} className="h-5 w-5 fill-foreground text-foreground" />
-              ))}
-            </div>
-            <p className="text-xs tracking-ultra text-muted-foreground">
-              4.8 / 5 — BASED ON 1,200+ VERIFIED REVIEWS
-            </p>
+            <p className="text-xs tracking-ultra text-muted-foreground mb-2">THE FITTED® STANDARD</p>
+            <h2 className="text-3xl sm:text-4xl font-black tracking-tight">WHY WE BUILD THIS WAY</h2>
           </div>
           <div className="grid sm:grid-cols-3 gap-6">
-            {[
-              {
-                quote:
-                  'The heavyweight cotton is unreal. Best tee I own — fits boxy and the embroidery detail is clean.',
-                name: 'MARCO T.',
-                location: 'Milan',
-              },
-              {
-                quote:
-                  'Culture hoodie is my daily driver now. Brushed fleece feels premium and the cut is perfect.',
-                name: 'AYA N.',
-                location: 'Tokyo',
-              },
-              {
-                quote:
-                  'Limited runs make every piece feel special. Shipping was fast and the packaging is on point.',
-                name: 'DEV R.',
-                location: 'London',
-              },
-            ].map((r) => (
-              <div key={r.name} className="border border-border p-6 bg-background">
-                <div className="flex gap-1 mb-3">
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <Star key={i} className="h-3 w-3 fill-foreground text-foreground" />
-                  ))}
-                </div>
-                <p className="text-sm leading-relaxed mb-4">&ldquo;{r.quote}&rdquo;</p>
-                <p className="text-xs tracking-ultra text-muted-foreground">
-                  {r.name} — {r.location}
-                </p>
+            {EDITORIAL_PILLARS.map((p) => (
+              <div key={p.title} className="border border-border p-6 bg-background">
+                <p.icon className="h-6 w-6 mb-4" />
+                <h3 className="text-sm font-bold tracking-ultra mb-2">{p.title}</h3>
+                <p className="text-sm text-muted-foreground leading-relaxed">{p.desc}</p>
               </div>
             ))}
+          </div>
+          <div className="mt-10 text-center">
+            <Button
+              variant="ghost"
+              onClick={() => onNavigate('about')}
+              className="tracking-ultra"
+            >
+              READ OUR STORY
+              <ArrowRight className="ml-2 h-4 w-4" />
+            </Button>
           </div>
         </div>
       </section>

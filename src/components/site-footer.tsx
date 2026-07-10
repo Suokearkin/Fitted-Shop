@@ -123,16 +123,20 @@ export function SiteFooter({ onNavigate }: FooterProps) {
               <p className="flex items-center gap-2"><MapPin className="h-3.5 w-3.5" /> 118 Walker St, New York</p>
             </div>
             <div className="flex items-center gap-3">
-              {[Instagram, Twitter, Youtube].map((Icon, i) => (
-                <a
-                  key={i}
-                  href="#"
-                  onClick={(e) => e.preventDefault()}
-                  className="p-2 rounded-full border border-border hover:bg-muted transition-colors"
-                  aria-label="Social"
+              {[
+                { Icon: Instagram, label: 'Instagram' },
+                { Icon: Twitter, label: 'Twitter' },
+                { Icon: Youtube, label: 'YouTube' },
+              ].map(({ Icon, label }) => (
+                <span
+                  key={label}
+                  role="img"
+                  className="p-2 rounded-full border border-border text-muted-foreground/50 cursor-default"
+                  aria-label={`${label} (coming soon)`}
+                  title="Coming soon"
                 >
                   <Icon className="h-4 w-4" />
-                </a>
+                </span>
               ))}
             </div>
           </div>
@@ -142,16 +146,27 @@ export function SiteFooter({ onNavigate }: FooterProps) {
             <div key={col.title}>
               <h4 className="text-xs tracking-ultra font-semibold mb-4">{col.title}</h4>
               <ul className="space-y-2.5">
-                {col.links.map((link) => (
-                  <li key={link.label}>
-                    <button
-                      onClick={() => link.view && onNavigate(link.view, link.category)}
-                      className="text-sm text-muted-foreground hover:text-foreground transition-colors text-left"
-                    >
-                      {link.label}
-                    </button>
-                  </li>
-                ))}
+                {col.links.map((link) =>
+                  link.view ? (
+                    <li key={link.label}>
+                      <button
+                        onClick={() => onNavigate(link.view!, link.category)}
+                        className="text-sm text-muted-foreground hover:text-foreground transition-colors text-left"
+                      >
+                        {link.label}
+                      </button>
+                    </li>
+                  ) : (
+                    <li key={link.label}>
+                      <span
+                        className="text-sm text-muted-foreground/50 cursor-default"
+                        title="Coming soon"
+                      >
+                        {link.label}
+                      </span>
+                    </li>
+                  )
+                )}
               </ul>
             </div>
           ))}
@@ -188,10 +203,10 @@ export function SiteFooter({ onNavigate }: FooterProps) {
           <p className="text-xs text-muted-foreground tracking-ultra">
             © {new Date().getFullYear()} FITTED®. ALL RIGHTS RESERVED.
           </p>
-          <div className="flex items-center gap-6 text-xs tracking-ultra text-muted-foreground">
-            <button className="hover:text-foreground transition-colors">PRIVACY</button>
-            <button className="hover:text-foreground transition-colors">TERMS</button>
-            <button className="hover:text-foreground transition-colors">COOKIES</button>
+          <div className="flex items-center gap-6 text-xs tracking-ultra text-muted-foreground/50">
+            <span className="cursor-default" title="Coming soon">PRIVACY</span>
+            <span className="cursor-default" title="Coming soon">TERMS</span>
+            <span className="cursor-default" title="Coming soon">COOKIES</span>
           </div>
         </div>
       </div>

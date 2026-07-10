@@ -1,15 +1,17 @@
 'use client'
 
 import * as React from 'react'
+import Image from 'next/image'
 import Link from 'next/link'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Menu, Search, ShoppingBag, User, Sun, Moon, X, LogOut, ChevronDown, Heart, Bell, Package, LayoutGrid } from 'lucide-react'
 import { useTheme } from 'next-themes'
-import { useSession, signOut } from 'next-auth/react'
-import { toast } from 'sonner'
+import { useSession } from 'next-auth/react'
 import { Switch } from '@/components/ui/switch'
 import { useCart } from '@/components/cart-provider'
 import { useWishlist } from '@/components/wishlist-provider'
+import { useEscapeKey } from '@/hooks/use-escape-key'
+import { useLogout } from '@/hooks/use-logout'
 import type { NavState, ViewKey } from '@/lib/types'
 
 const NAV_ITEMS: { label: string; view: ViewKey }[] = [
@@ -57,6 +59,8 @@ export function SiteHeader({ nav, onNavigate, onOpenCart, onOpenSearch, onOpenAu
     return () => document.removeEventListener('mousedown', onClick)
   }, [])
 
+  useEscapeKey(userMenuOpen, () => setUserMenuOpen(false))
+
   // Lock body scroll while the mobile menu is open
   React.useEffect(() => {
     if (mobileOpen) {
@@ -69,15 +73,13 @@ export function SiteHeader({ nav, onNavigate, onOpenCart, onOpenSearch, onOpenAu
     }
   }, [mobileOpen])
 
+  useEscapeKey(mobileOpen, () => setMobileOpen(false))
+
+  const { logout } = useLogout(onNavigate)
+
   function handleSignOut() {
     setUserMenuOpen(false)
-    signOut({ redirect: false }).then(() => {
-      toast.success('Signed out')
-      // Refresh cart state for guest
-      setTimeout(() => {
-        window.dispatchEvent(new CustomEvent('fitted:auth-changed'))
-      }, 200)
-    })
+    logout()
   }
 
   const userName = session?.user?.name || session?.user?.email?.split('@')[0] || 'Account'
@@ -106,8 +108,9 @@ export function SiteHeader({ nav, onNavigate, onOpenCart, onOpenSearch, onOpenAu
             e.preventDefault()
             onNavigate('home')
           }}
-          className="select-none text-xl font-black tracking-tight"
+          className="flex select-none items-center gap-2 text-xl font-black tracking-tight"
         >
+          <Image src="/logo.png" alt="" width={24} height={24} className="dark:invert" priority />
           FITTED<sup className="text-[0.55em] align-super font-bold">®</sup>
         </Link>
 
@@ -165,7 +168,6 @@ export function SiteHeader({ nav, onNavigate, onOpenCart, onOpenSearch, onOpenAu
             aria-label="Notifications"
           >
             <Bell className="h-[18px] w-[18px]" />
-            <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-brand-accent" />
           </button>
 
           {/* Account / Login */}
@@ -212,6 +214,15 @@ export function SiteHeader({ nav, onNavigate, onOpenCart, onOpenSearch, onOpenAu
                     >
                       <Heart className="h-4 w-4" /> Wishlist
                     </button>
+                    {(session.user.role === 'ADMIN' || session.user.role === 'STAFF') && (
+                      <Link
+                        href="/admin"
+                        onClick={() => setUserMenuOpen(false)}
+                        className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm hover:bg-muted transition-colors text-left"
+                      >
+                        <LayoutGrid className="h-4 w-4" /> Admin
+                      </Link>
+                    )}
                     <div className="border-t border-border mt-1 pt-1">
                       <button
                         onClick={handleSignOut}
@@ -268,7 +279,8 @@ export function SiteHeader({ nav, onNavigate, onOpenCart, onOpenSearch, onOpenAu
                 paddingBottom: '1.25rem',
               }}
             >
-              <span className="text-xl font-black tracking-tight">
+              <span className="flex items-center gap-2 text-xl font-black tracking-tight">
+                <Image src="/logo.png" alt="" width={24} height={24} className="dark:invert" />
                 FITTED<sup className="text-[0.55em] align-super font-bold">®</sup>
               </span>
               <button
@@ -346,6 +358,16 @@ export function SiteHeader({ nav, onNavigate, onOpenCart, onOpenSearch, onOpenAu
                       </p>
                     </div>
                   </div>
+                  {(session.user.role === 'ADMIN' || session.user.role === 'STAFF') && (
+                    <Link
+                      href="/admin"
+                      onClick={() => setMobileOpen(false)}
+                      className="mb-3 flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-black/15 text-sm font-semibold uppercase tracking-[0.1em] text-black transition-colors hover:bg-black/[0.03] dark:border-white/15 dark:text-white dark:hover:bg-white/[0.06]"
+                    >
+                      <LayoutGrid className="h-4 w-4" />
+                      Admin
+                    </Link>
+                  )}
                   <button
                     onClick={() => {
                       handleSignOut()
@@ -402,15 +424,14 @@ export function SiteHeader({ nav, onNavigate, onOpenCart, onOpenSearch, onOpenAu
 
               {/* Social links */}
               <div className="flex items-center justify-center gap-7 pt-1">
-                {['Instagram', 'TikTok', 'Facebook'].map((s) => (
-                  <a
+                {['Instagram', 'Twitter', 'YouTube'].map((s) => (
+                  <span
                     key={s}
-                    href="#"
-                    onClick={(e) => e.preventDefault()}
-                    className="text-[11px] uppercase tracking-[0.15em] text-black/40 transition-colors hover:text-black dark:text-white/40 dark:hover:text-white"
+                    className="text-[11px] uppercase tracking-[0.15em] text-black/30 dark:text-white/30 cursor-default"
+                    title="Coming soon"
                   >
                     {s}
-                  </a>
+                  </span>
                 ))}
               </div>
 

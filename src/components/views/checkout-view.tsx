@@ -19,20 +19,20 @@ import {
   Loader2,
   ChevronRight,
   ShoppingCart,
+  Smartphone,
+  QrCode,
 } from 'lucide-react'
 import { useSession } from 'next-auth/react'
 import { toast } from 'sonner'
 import { useCart } from '@/components/cart-provider'
 import {
   Currency,
-  EXCHANGE_RATE_KHR,
-  formatUSD,
-  formatKHR,
   formatPrimary,
   formatSecondary,
 } from '@/lib/currency'
+import { productImageSrc, handleProductImageError } from '@/lib/image'
 import type { ViewKey, CompletedOrder } from '@/lib/types'
-import QRCode from 'qrcode'
+import type { PaywayPaymentOption } from '@/lib/payway'
 
 // ---------------------------------------------------------------------------
 // Config
@@ -97,13 +97,21 @@ function estimatedDeliveryDate(methodId: string): string {
   return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
 }
 
-function detectCardBrand(num: string): 'visa' | 'mastercard' | 'unionpay' | null {
-  const n = num.replace(/\s/g, '')
-  if (!n) return null
-  if (/^4/.test(n)) return 'visa'
-  if (/^(5[1-5]|2(2[2-9]|[3-6]\d|7[01]|720))/.test(n)) return 'mastercard'
-  if (/^62/.test(n)) return 'unionpay'
-  return null
+/** Auto-submits a hidden form to PayWay's hosted checkout — the browser itself
+ * POSTs there and lands on PayWay's page; we never proxy that HTML ourselves. */
+function submitPaywayForm(actionUrl: string, fields: Record<string, string>) {
+  const form = document.createElement('form')
+  form.method = 'POST'
+  form.action = actionUrl
+  for (const [name, value] of Object.entries(fields)) {
+    const input = document.createElement('input')
+    input.type = 'hidden'
+    input.name = name
+    input.value = value
+    form.appendChild(input)
+  }
+  document.body.appendChild(form)
+  form.submit()
 }
 
 // ---------------------------------------------------------------------------
@@ -134,18 +142,19 @@ export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps)
     saveAddress: true,
   })
   const [deliveryMethod, setDeliveryMethod] = React.useState<string>('standard')
-  const [paymentMethod, setPaymentMethod] = React.useState<'card' | 'khqr'>('card')
-  const [card, setCard] = React.useState({ number: '', name: '', expiry: '', cvv: '' })
+  const [paymentMethod, setPaymentMethod] = React.useState<PaywayPaymentOption>('cards')
   const [discountCode, setDiscountCode] = React.useState('')
   const [appliedDiscount, setAppliedDiscount] = React.useState<
     null | { code: string; type: 'percent' | 'fixed'; value: number; label: string }
   >(null)
   const [studentDiscount, setStudentDiscount] = React.useState(false)
-  const [qrUrl, setQrUrl] = React.useState('')
-  const [countdown, setCountdown] = React.useState(300)
-  const [qrExpired, setQrExpired] = React.useState(false)
   const [processing, setProcessing] = React.useState(false)
   const [touched, setTouched] = React.useState<Record<string, boolean>>({})
+  const [qrPayment, setQrPayment] = React.useState<
+    null | { orderId: string; qrImage?: string; checkoutQrUrl?: string; qrString?: string; abapayDeeplink?: string }
+  >(null)
+  const [qrStatus, setQrStatus] = React.useState<'awaiting' | 'paid' | 'failed' | 'timeout'>('awaiting')
+  const isQrPaymentMethod = paymentMethod === 'abapay_khqr' || paymentMethod === 'abapay_khqr_deeplink'
 
   // Prefill from session
   React.useEffect(() => {
@@ -190,38 +199,90 @@ export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps)
     if (!shipping.district.trim()) e.district = 'Required'
     if (!shipping.commune.trim()) e.commune = 'Required'
     if (!shipping.streetAddress.trim()) e.streetAddress = 'Required'
-    if (paymentMethod === 'card') {
-      const num = card.number.replace(/\s/g, '')
-      if (num.length < 13) e.cardNumber = 'Invalid card number'
-      if (!card.name.trim()) e.cardName = 'Required'
-      if (!/^\d{2}\/\d{2}$/.test(card.expiry)) e.cardExpiry = 'MM/YY'
-      if (!/^\d{3,4}$/.test(card.cvv)) e.cardCvv = '3–4 digits'
-    }
     return e
-  }, [shipping, paymentMethod, card])
+  }, [shipping])
 
   const isValid = Object.keys(errors).length === 0 && items.length > 0
 
-  // KHQR countdown
+  // Poll for the webhook-driven payment result while showing a PayWay QR in-page.
+  // Capped at 100 attempts (~5 minutes) so a customer is never left waiting forever —
+  // after that we surface a timeout state with Retry Payment / Return to Checkout.
+  const QR_MAX_POLL_ATTEMPTS = 100
   React.useEffect(() => {
-    if (paymentMethod !== 'khqr') return
-    if (countdown <= 0) {
-      setQrExpired(true)
-      return
-    }
-    const t = setInterval(() => setCountdown((c) => c - 1), 1000)
+    if (!qrPayment || qrStatus !== 'awaiting') return
+    let attempts = 0
+    const t = setInterval(async () => {
+      attempts += 1
+      try {
+        const res = await fetch(`/api/orders/${qrPayment.orderId}`)
+        if (res.ok) {
+          const data = await res.json()
+          if (data.paymentStatus === 'PAID') {
+            setQrStatus('paid')
+            onOrderComplete({
+              id: qrPayment.orderId,
+              orderId: qrPayment.orderId,
+              email: shipping.email,
+              fullName: shipping.fullName,
+              total,
+              currency: displayCurrency,
+              paymentMethod,
+              deliveryMethod,
+              estimatedDelivery: estimatedDeliveryDate(deliveryMethod),
+              items: items.map((i) => ({ name: i.product.name, size: i.size, qty: i.qty, price: i.product.price })),
+            })
+            return
+          }
+          if (data.paymentStatus === 'FAILED' || data.paymentStatus === 'CANCELLED') {
+            setQrStatus('failed')
+            return
+          }
+        }
+      } catch {
+        /* keep polling */
+      }
+      if (attempts >= QR_MAX_POLL_ATTEMPTS) {
+        setQrStatus('timeout')
+      }
+    }, 3000)
     return () => clearInterval(t)
-  }, [paymentMethod, countdown])
+  }, [qrPayment, qrStatus, shipping.email, shipping.fullName, total, displayCurrency, paymentMethod, deliveryMethod, items, onOrderComplete])
 
-  // Generate KHQR code
-  React.useEffect(() => {
-    if (paymentMethod !== 'khqr') return
-    const amountKHR = Math.round(total * EXCHANGE_RATE_KHR)
-    const payload = `https://fitted.brand/khqr?merchant=FITTED&mid=FITTED000026&amount=${amountKHR}&currency=KHR&ref=${Date.now()}`
-    QRCode.toDataURL(payload, { margin: 1, width: 320, color: { dark: '#0a0a0a', light: '#ffffff' } })
-      .then(setQrUrl)
-      .catch(() => {})
-  }, [paymentMethod, total])
+  // Retry: request a fresh QR for the same order (no new order/duplicate charge).
+  async function retryQrPayment() {
+    if (!qrPayment) return
+    setProcessing(true)
+    try {
+      const paywayRes = await fetch('/api/payments/payway', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ orderId: qrPayment.orderId, paymentOption: paymentMethod }),
+      })
+      const paywayData = await paywayRes.json()
+      if (!paywayRes.ok) {
+        toast.error(paywayData.error || 'Could not restart payment. Please try again.')
+        return
+      }
+      setQrPayment({
+        orderId: qrPayment.orderId,
+        qrImage: paywayData.qrImage,
+        checkoutQrUrl: paywayData.checkoutQrUrl,
+        qrString: paywayData.qrString,
+        abapayDeeplink: paywayData.abapayDeeplink,
+      })
+      setQrStatus('awaiting')
+    } catch {
+      toast.error('Network error — please try again')
+    } finally {
+      setProcessing(false)
+    }
+  }
+
+  function returnToCheckoutFromQr() {
+    setQrPayment(null)
+    setQrStatus('awaiting')
+  }
 
   function applyDiscount() {
     const code = discountCode.trim().toUpperCase()
@@ -254,10 +315,6 @@ export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps)
       district: true,
       commune: true,
       streetAddress: true,
-      cardNumber: true,
-      cardName: true,
-      cardExpiry: true,
-      cardCvv: true,
     })
     if (!isValid) {
       toast.error('Please complete the required fields')
@@ -266,7 +323,7 @@ export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps)
     setProcessing(true)
     try {
       const est = estimatedDeliveryDate(deliveryMethod)
-      const res = await fetch('/api/orders', {
+      const orderRes = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -290,36 +347,45 @@ export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps)
           estimatedDelivery: est,
           total,
           items: items.map((i) => ({
+            productId: i.product.id,
             name: i.product.name,
             size: i.size,
-            color: i.color,
             qty: i.qty,
             price: i.product.price,
           })),
         }),
       })
-      if (res.ok) {
-        const data = await res.json()
-        onOrderComplete({
-          id: data.orderId,
-          orderId: data.orderId,
-          email: shipping.email,
-          fullName: shipping.fullName,
-          total,
-          currency: displayCurrency,
-          paymentMethod,
-          deliveryMethod,
-          estimatedDelivery: est,
-          items: items.map((i) => ({
-            name: i.product.name,
-            size: i.size,
-            color: i.color,
-            qty: i.qty,
-            price: i.product.price,
-          })),
-        })
-      } else {
+      if (!orderRes.ok) {
         toast.error('Order failed. Please try again.')
+        return
+      }
+      const { orderId } = await orderRes.json()
+
+      const paywayRes = await fetch('/api/payments/payway', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ orderId, paymentOption: paymentMethod }),
+      })
+      const paywayData = await paywayRes.json()
+      if (!paywayRes.ok) {
+        toast.error(paywayData.error || 'Could not start payment. Please try again.')
+        return
+      }
+
+      if (paywayData.mode === 'redirect_form') {
+        submitPaywayForm(paywayData.actionUrl, paywayData.fields)
+        return // browser is navigating away to PayWay's hosted page
+      }
+      if (paywayData.mode === 'qr') {
+        setQrPayment({
+          orderId,
+          qrImage: paywayData.qrImage,
+          checkoutQrUrl: paywayData.checkoutQrUrl,
+          qrString: paywayData.qrString,
+          abapayDeeplink: paywayData.abapayDeeplink,
+        })
+        setQrStatus('awaiting')
       }
     } catch {
       toast.error('Network error')
@@ -526,113 +592,45 @@ export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps)
 
             {/* Payment method */}
             <Section number="03" title="Payment Method">
-              {/* Method selector */}
-              <div className="grid grid-cols-2 gap-2.5 mb-5">
-                <button
-                  onClick={() => setPaymentMethod('card')}
-                  className={`flex items-center justify-center gap-2 rounded-xl border py-3.5 text-sm font-semibold transition-colors ${
-                    paymentMethod === 'card'
-                      ? 'border-foreground bg-secondary/50'
-                      : 'border-border hover:border-foreground/40'
-                  }`}
-                >
-                  <CreditCard className="h-4 w-4" />
-                  Card
-                </button>
-                <button
-                  onClick={() => {
-                    setPaymentMethod('khqr')
-                    setCountdown(300)
-                    setQrExpired(false)
-                  }}
-                  className={`flex items-center justify-center gap-2 rounded-xl border py-3.5 text-sm font-semibold transition-colors ${
-                    paymentMethod === 'khqr'
-                      ? 'border-foreground bg-secondary/50'
-                      : 'border-border hover:border-foreground/40'
-                  }`}
-                >
-                  KHQR
-                </button>
-              </div>
-
-              {paymentMethod === 'card' ? (
-                <div className="space-y-4">
-                  <div className="flex items-center gap-3 mb-1">
-                    {(['visa', 'mastercard', 'unionpay'] as const).map((b) => (
-                      <BrandBadge key={b} brand={b} dim={detectCardBrand(card.number) !== b} />
+              {qrPayment ? (
+                <PaywayQrPanel
+                  qrPayment={qrPayment}
+                  status={qrStatus}
+                  onRetry={retryQrPayment}
+                  onReturnToCheckout={returnToCheckoutFromQr}
+                  retrying={processing}
+                />
+              ) : (
+                <>
+                  {/* Method selector */}
+                  <div className="grid grid-cols-3 gap-2.5 mb-5">
+                    {(
+                      [
+                        { value: 'cards', label: 'Card', icon: CreditCard },
+                        { value: 'abapay_khqr', label: 'ABA Pay', icon: Smartphone },
+                        { value: 'abapay_khqr_deeplink', label: 'KHQR', icon: QrCode },
+                      ] as const
+                    ).map((m) => (
+                      <button
+                        key={m.value}
+                        onClick={() => setPaymentMethod(m.value)}
+                        className={`flex items-center justify-center gap-2 rounded-xl border py-3.5 text-sm font-semibold transition-colors ${
+                          paymentMethod === m.value
+                            ? 'border-foreground bg-secondary/50'
+                            : 'border-border hover:border-foreground/40'
+                        }`}
+                      >
+                        <m.icon className="h-4 w-4" />
+                        {m.label}
+                      </button>
                     ))}
-                  </div>
-                  <Field
-                    label="Card Number"
-                    required
-                    value={card.number}
-                    onChange={(v) =>
-                      setCard({
-                        ...card,
-                        number: v
-                          .replace(/\s/g, '')
-                          .replace(/(\d{4})(?=\d)/g, '$1 ')
-                          .slice(0, 19),
-                      })
-                    }
-                    onBlur={() => setTouched({ ...touched, cardNumber: true })}
-                    error={touched.cardNumber ? errors.cardNumber : ''}
-                    placeholder="1234 5678 9012 3456"
-                    inputMode="numeric"
-                  />
-                  <Field
-                    label="Cardholder Name"
-                    required
-                    value={card.name}
-                    onChange={(v) => setCard({ ...card, name: v })}
-                    onBlur={() => setTouched({ ...touched, cardName: true })}
-                    error={touched.cardName ? errors.cardName : ''}
-                    placeholder="As shown on card"
-                  />
-                  <div className="grid grid-cols-2 gap-4">
-                    <Field
-                      label="Expiry Date"
-                      required
-                      value={card.expiry}
-                      onChange={(v) => {
-                        let val = v.replace(/\D/g, '').slice(0, 4)
-                        if (val.length >= 3) val = val.slice(0, 2) + '/' + val.slice(2)
-                        setCard({ ...card, expiry: val })
-                      }}
-                      onBlur={() => setTouched({ ...touched, cardExpiry: true })}
-                      error={touched.cardExpiry ? errors.cardExpiry : ''}
-                      placeholder="MM/YY"
-                      inputMode="numeric"
-                    />
-                    <Field
-                      label="CVV"
-                      required
-                      value={card.cvv}
-                      onChange={(v) => setCard({ ...card, cvv: v.replace(/\D/g, '').slice(0, 4) })}
-                      onBlur={() => setTouched({ ...touched, cardCvv: true })}
-                      error={touched.cardCvv ? errors.cardCvv : ''}
-                      placeholder="•••"
-                      inputMode="numeric"
-                    />
                   </div>
                   <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                     <Lock className="h-3 w-3" />
-                    Encrypted & secured. We never store your card details.
+                    You&apos;ll complete payment on ABA PayWay&apos;s secure page. We never see or store
+                    your card details.
                   </p>
-                </div>
-              ) : (
-                <KHQRPanel
-                  qrUrl={qrUrl}
-                  total={total}
-                  countdown={countdown}
-                  expired={qrExpired}
-                  onRegenerate={() => {
-                    setCountdown(300)
-                    setQrExpired(false)
-                  }}
-                  onConfirm={placeOrder}
-                  processing={processing}
-                />
+                </>
               )}
             </Section>
 
@@ -674,8 +672,9 @@ export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps)
                   <div key={item.id} className="flex gap-3">
                     <div className="relative h-20 w-16 shrink-0 overflow-hidden bg-muted rounded-md">
                       <img
-                        src={item.product.images[0]}
+                        src={productImageSrc(item.product.images, 0)}
                         alt={item.product.name}
+                        onError={handleProductImageError}
                         className="h-full w-full object-cover"
                       />
                       <span className="absolute -top-1.5 -right-1.5 h-5 min-w-5 px-1 rounded-full bg-foreground text-background text-[10px] font-bold flex items-center justify-center">
@@ -685,8 +684,6 @@ export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps)
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-semibold truncate">{item.product.name}</p>
                       <p className="text-xs text-muted-foreground mt-0.5">
-                        {item.color && <span>{item.color}</span>}
-                        {item.color && ' · '}
                         <span>Size {item.size}</span>
                       </p>
                       <p className="text-xs text-muted-foreground mt-0.5">
@@ -796,16 +793,16 @@ export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps)
               <div className="px-5 py-4 border-t border-border hidden lg:block">
                 <button
                   onClick={placeOrder}
-                  disabled={processing || !isValid || (paymentMethod === 'khqr')}
+                  disabled={processing || !isValid || !!qrPayment}
                   className="flex w-full h-12 items-center justify-center gap-2 bg-foreground text-background text-sm font-semibold uppercase tracking-[0.1em] hover:bg-foreground/90 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   {processing ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      Processing…
+                      {isQrPaymentMethod ? 'Generating QR code…' : 'Redirecting…'}
                     </>
-                  ) : paymentMethod === 'khqr' ? (
-                    'Complete KHQR payment'
+                  ) : qrPayment ? (
+                    'Awaiting payment'
                   ) : (
                     <>
                       Place Order
@@ -813,11 +810,6 @@ export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps)
                     </>
                   )}
                 </button>
-                {paymentMethod === 'khqr' && (
-                  <p className="mt-2 text-[11px] text-muted-foreground text-center">
-                    Scan the KHQR code above to pay.
-                  </p>
-                )}
                 <p className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground">
                   <Lock className="h-3 w-3" />
                   SSL encrypted · 14-day returns
@@ -847,13 +839,16 @@ export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps)
           </div>
           <button
             onClick={placeOrder}
-            disabled={processing || !isValid || (paymentMethod === 'khqr')}
+            disabled={processing || !isValid || !!qrPayment}
             className="flex h-12 items-center justify-center gap-2 bg-foreground text-background px-6 text-sm font-semibold uppercase tracking-[0.1em] hover:bg-foreground/90 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
             {processing ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : paymentMethod === 'khqr' ? (
-              'Awaiting QR'
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                {isQrPaymentMethod ? 'Generating QR…' : 'Redirecting…'}
+              </>
+            ) : qrPayment ? (
+              'Awaiting payment'
             ) : (
               'Place Order'
             )}
@@ -903,23 +898,29 @@ function Field({
   className?: string
   inputMode?: 'numeric' | 'text' | 'email'
 }) {
+  const id = `field-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
+  const errorId = `${id}-error`
   return (
     <div className={className}>
-      <label className="text-xs tracking-[0.1em] uppercase text-muted-foreground mb-2 block">
+      <label htmlFor={id} className="text-xs tracking-[0.1em] uppercase text-muted-foreground mb-2 block">
         {label} {required && <span className="text-foreground">*</span>}
       </label>
       <input
+        id={id}
         type={type}
         inputMode={inputMode}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onBlur={onBlur}
         placeholder={placeholder}
+        required={required}
+        aria-invalid={!!error}
+        aria-describedby={error ? errorId : undefined}
         className={`w-full bg-transparent border px-3 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-ring transition-colors ${
           error ? 'border-destructive' : 'border-border focus:border-foreground'
         }`}
       />
-      {error && <p className="mt-1 text-[11px] text-destructive">{error}</p>}
+      {error && <p id={errorId} className="mt-1 text-[11px] text-destructive">{error}</p>}
     </div>
   )
 }
@@ -937,14 +938,17 @@ function SelectField({
   options: string[]
   required?: boolean
 }) {
+  const id = `field-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
   return (
     <div>
-      <label className="text-xs tracking-[0.1em] uppercase text-muted-foreground mb-2 block">
+      <label htmlFor={id} className="text-xs tracking-[0.1em] uppercase text-muted-foreground mb-2 block">
         {label} {required && <span className="text-foreground">*</span>}
       </label>
       <select
+        id={id}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        required={required}
         className="w-full bg-transparent border border-border px-3 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-ring cursor-pointer"
       >
         {options.map((o) => (
@@ -964,7 +968,7 @@ function Checkbox({ checked, onChange }: { checked: boolean; onChange: (v: boole
       role="checkbox"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className={`h-5 w-5 shrink-0 rounded border flex items-center justify-center transition-colors ${
+      className={`h-5 w-5 shrink-0 rounded border flex items-center justify-center transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
         checked ? 'bg-foreground text-background border-foreground' : 'border-border'
       }`}
     >
@@ -988,19 +992,6 @@ function CurrencySwitch({ value, onChange }: { value: Currency; onChange: (c: Cu
         </button>
       ))}
     </div>
-  )
-}
-
-function BrandBadge({ brand, dim }: { brand: 'visa' | 'mastercard' | 'unionpay'; dim: boolean }) {
-  const labels = { visa: 'VISA', mastercard: 'MC', unionpay: 'UP' }
-  return (
-    <span
-      className={`h-7 px-2 rounded-md border border-border text-[10px] font-black tracking-wider flex items-center justify-center transition-opacity ${
-        dim ? 'opacity-35' : 'opacity-100'
-      }`}
-    >
-      {labels[brand]}
-    </span>
   )
 }
 
@@ -1034,60 +1025,41 @@ function SummaryRow({
   )
 }
 
-function KHQRPanel({
-  qrUrl,
-  total,
-  countdown,
-  expired,
-  onRegenerate,
-  onConfirm,
-  processing,
+function PaywayQrPanel({
+  qrPayment,
+  status,
+  onRetry,
+  onReturnToCheckout,
+  retrying,
 }: {
-  qrUrl: string
-  total: number
-  countdown: number
-  expired: boolean
-  onRegenerate: () => void
-  onConfirm: () => void
-  processing: boolean
+  qrPayment: { qrImage?: string; checkoutQrUrl?: string; qrString?: string; abapayDeeplink?: string }
+  status: 'awaiting' | 'paid' | 'failed' | 'timeout'
+  onRetry: () => void
+  onReturnToCheckout: () => void
+  retrying: boolean
 }) {
-  const mins = Math.floor(Math.max(0, countdown) / 60)
-  const secs = Math.max(0, countdown) % 60
+  const qrSrc = qrPayment.qrImage || qrPayment.checkoutQrUrl
+  const needsRecovery = status === 'failed' || status === 'timeout'
   return (
     <div className="space-y-4">
       <div className="flex flex-col items-center rounded-2xl border border-border p-6">
-        {qrUrl && !expired ? (
-          <>
-            <img src={qrUrl} alt="KHQR payment code" className="h-56 w-56 bg-white p-2 rounded-lg" />
-            <div className="mt-4 w-full text-center">
-              <p className="text-sm font-bold tracking-tight">FITTED®</p>
-              <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-muted-foreground max-w-xs mx-auto">
-                <div className="text-left">
-                  <p className="text-[10px] uppercase tracking-[0.1em]">Merchant ID</p>
-                  <p className="text-foreground font-medium">FITTED000026</p>
-                </div>
-                <div className="text-right">
-                  <p className="text-[10px] uppercase tracking-[0.1em]">Currency</p>
-                  <p className="text-foreground font-medium">KHR</p>
-                </div>
-              </div>
-              <div className="mt-2 text-center">
-                <p className="text-[10px] uppercase tracking-[0.1em] text-muted-foreground">Amount</p>
-                <p className="text-lg font-black tracking-tight">{formatKHR(total)}</p>
-                <p className="text-[11px] text-muted-foreground">≈ {formatUSD(total)}</p>
-              </div>
-            </div>
-          </>
-        ) : expired ? (
+        {needsRecovery ? (
           <div className="h-56 w-56 flex flex-col items-center justify-center text-center gap-3">
-            <p className="text-sm font-semibold">QR code expired</p>
-            <button
-              onClick={onRegenerate}
-              className="px-4 py-2 text-xs font-semibold uppercase tracking-[0.1em] border border-foreground hover:bg-foreground hover:text-background transition-colors"
-            >
-              Regenerate
-            </button>
+            <p className="text-sm font-semibold">
+              {status === 'timeout' ? "We couldn't confirm your payment in time" : "Payment didn't go through"}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {status === 'timeout'
+                ? 'The QR code may have expired. No charge was made — you can generate a new one or go back to checkout.'
+                : 'No charge was made. You can try again or go back to checkout.'}
+            </p>
           </div>
+        ) : qrSrc ? (
+          <img
+            src={qrSrc}
+            alt="ABA PayWay QR code"
+            className="h-56 w-56 bg-white p-2 rounded-lg"
+          />
         ) : (
           <div className="h-56 w-56 flex items-center justify-center">
             <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
@@ -1095,36 +1067,48 @@ function KHQRPanel({
         )}
       </div>
 
-      {!expired && (
-        <p className="text-center text-sm text-muted-foreground">
-          Payment expires in:{' '}
-          <span className="font-mono font-semibold text-foreground">
-            {String(mins).padStart(2, '0')}:{String(secs).padStart(2, '0')}
-          </span>{' '}
-          minutes
+      {status === 'awaiting' && (
+        <p className="text-center text-sm text-muted-foreground flex items-center justify-center gap-2">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          Waiting for payment confirmation…
+        </p>
+      )}
+      {qrPayment.abapayDeeplink && status === 'awaiting' && (
+        <a
+          href={qrPayment.abapayDeeplink}
+          className="flex w-full h-12 items-center justify-center gap-2 border border-foreground text-sm font-semibold uppercase tracking-[0.1em] hover:bg-foreground hover:text-background transition-colors"
+        >
+          <Check className="h-4 w-4" />
+          Open in ABA Mobile
+        </a>
+      )}
+      {status === 'awaiting' && (
+        <p className="text-[11px] text-muted-foreground text-center">
+          Open your banking app, scan the code, and confirm the transfer. This updates automatically —
+          don&apos;t close this tab while your payment is processing.
         </p>
       )}
 
-      <button
-        onClick={onConfirm}
-        disabled={processing || expired}
-        className="flex w-full h-12 items-center justify-center gap-2 bg-foreground text-background text-sm font-semibold uppercase tracking-[0.1em] hover:bg-foreground/90 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-      >
-        {processing ? (
-          <>
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Verifying…
-          </>
-        ) : (
-          <>
-            <Check className="h-4 w-4" />
-            I have completed payment
-          </>
-        )}
-      </button>
-      <p className="text-[11px] text-muted-foreground text-center">
-        Open your banking app, scan the code, and confirm the transfer.
-      </p>
+      {needsRecovery && (
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <button
+            type="button"
+            onClick={onRetry}
+            disabled={retrying}
+            className="flex flex-1 h-11 items-center justify-center gap-2 bg-foreground text-background text-sm font-semibold uppercase tracking-[0.1em] hover:bg-foreground/90 transition-colors disabled:opacity-50"
+          >
+            {retrying ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Retry Payment'}
+          </button>
+          <button
+            type="button"
+            onClick={onReturnToCheckout}
+            disabled={retrying}
+            className="flex flex-1 h-11 items-center justify-center gap-2 border border-border text-sm font-semibold uppercase tracking-[0.1em] hover:bg-muted transition-colors disabled:opacity-50"
+          >
+            Return to Checkout
+          </button>
+        </div>
+      )}
     </div>
   )
 }

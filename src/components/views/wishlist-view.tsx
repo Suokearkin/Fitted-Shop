@@ -28,13 +28,18 @@ export function WishlistView({ products, onOpenProduct, onNavigate }: WishlistVi
   const items = products.filter((p) => ids.includes(p.id))
 
   async function moveToCart(product: Product) {
-    const { merged } = await add(product.id, product.sizes[0] || 'M', product.colors[0] || '', 1)
-    toast.success(merged ? 'Cart Updated' : `${product.name} moved to cart`)
+    try {
+      const { merged } = await add(product.id, product.sizes[0] || 'M', 1)
+      toast.success(merged ? 'Cart Updated' : `${product.name} moved to cart`)
+    } catch {
+      toast.error('Could not add this item to your cart. Please try again.')
+    }
   }
 
   async function removeFromWishlist(product: Product) {
     const result = await toggleAuthenticated(product.id)
     if (result === 'removed') toast.success('Removed from Wishlist')
+    else if (result === 'error') toast.error('Could not update your wishlist. Please try again.')
   }
 
   return (

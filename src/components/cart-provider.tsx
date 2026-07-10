@@ -6,7 +6,7 @@ interface CartContextValue {
   count: number
   items: CartLine[]
   refresh: () => Promise<void>
-  add: (productId: string, size: string, color: string, qty?: number) => Promise<{ merged: boolean }>
+  add: (productId: string, size: string, qty?: number) => Promise<{ merged: boolean }>
   update: (id: string, qty: number) => Promise<void>
   remove: (id: string) => Promise<void>
   clear: () => Promise<void>
@@ -16,7 +16,6 @@ interface CartContextValue {
 export interface CartLine {
   id: string
   size: string
-  color: string
   qty: number
   product: {
     id: string
@@ -24,7 +23,6 @@ export interface CartLine {
     slug: string
     price: number
     images: string[]
-    colors: string[]
     sizes: string[]
     category: string
   }
@@ -48,19 +46,20 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const add = React.useCallback(
-    async (productId: string, size: string, color: string, qty = 1): Promise<{ merged: boolean }> => {
+    async (productId: string, size: string, qty = 1): Promise<{ merged: boolean }> => {
       setLoading(true)
       try {
         // Detect merge: check if an identical variant already exists
         const existing = items.find(
-          (i) => i.product.id === productId && i.size === size && i.color === color
+          (i) => i.product.id === productId && i.size === size
         )
-        await fetch('/api/cart', {
+        const res = await fetch('/api/cart', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
-          body: JSON.stringify({ productId, size, color, qty }),
+          body: JSON.stringify({ productId, size, qty }),
         })
+        if (!res.ok) throw new Error('Failed to add to cart')
         await refresh()
         return { merged: !!existing }
       } finally {
@@ -74,12 +73,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     async (id: string, qty: number) => {
       setLoading(true)
       try {
-        await fetch('/api/cart', {
+        const res = await fetch('/api/cart', {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
           body: JSON.stringify({ id, qty }),
         })
+        if (!res.ok) throw new Error('Failed to update cart')
         await refresh()
       } finally {
         setLoading(false)
@@ -92,10 +92,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     async (id: string) => {
       setLoading(true)
       try {
-        await fetch(`/api/cart?id=${id}`, {
+        const res = await fetch(`/api/cart?id=${id}`, {
           method: 'DELETE',
           credentials: 'include',
         })
+        if (!res.ok) throw new Error('Failed to remove item')
         await refresh()
       } finally {
         setLoading(false)
@@ -107,7 +108,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const clear = React.useCallback(async () => {
     setLoading(true)
     try {
-      await fetch('/api/cart', { method: 'DELETE', credentials: 'include' })
+      const res = await fetch('/api/cart', { method: 'DELETE', credentials: 'include' })
+      if (!res.ok) throw new Error('Failed to clear cart')
       await refresh()
     } finally {
       setLoading(false)

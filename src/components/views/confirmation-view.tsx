@@ -16,8 +16,10 @@ export function ConfirmationView({ order, onNavigate }: ConfirmationViewProps) {
   if (!order) {
     return (
       <div className="mx-auto max-w-xl px-4 py-24 text-center">
-        <h1 className="text-2xl font-black tracking-tight">No order to show</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Your order may have expired.</p>
+        <h1 className="text-2xl font-black tracking-tight">Order Not Found</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          We couldn&apos;t find this order — it may have expired or the link is no longer valid.
+        </p>
         <button
           onClick={() => onNavigate('collection')}
           className="mt-6 inline-flex h-12 items-center justify-center bg-foreground px-8 text-sm font-semibold uppercase tracking-[0.1em] text-background hover:bg-foreground/90"
@@ -30,7 +32,12 @@ export function ConfirmationView({ order, onNavigate }: ConfirmationViewProps) {
 
   const orderNumber = order.orderId.slice(-8).toUpperCase()
   const currency = (order.currency as Currency) || 'USD'
-  const paidLabel = order.paymentMethod === 'khqr' ? 'KHQR Transfer' : 'Card Payment'
+  const paymentMethodLabels: Record<string, string> = {
+    cards: 'Card Payment',
+    abapay_khqr: 'ABA Pay',
+    abapay_khqr_deeplink: 'KHQR',
+  }
+  const paidLabel = paymentMethodLabels[order.paymentMethod] || 'ABA PayWay'
 
   function copyOrderNumber() {
     navigator.clipboard?.writeText(orderNumber)
@@ -111,7 +118,7 @@ export function ConfirmationView({ order, onNavigate }: ConfirmationViewProps) {
               <div className="min-w-0">
                 <p className="font-semibold truncate">{item.name}</p>
                 <p className="text-xs text-muted-foreground">
-                  {item.color ? `${item.color} · ` : ''}Size {item.size} · Qty {item.qty}
+                  Size {item.size} · Qty {item.qty}
                 </p>
               </div>
               <span className="font-medium whitespace-nowrap">
