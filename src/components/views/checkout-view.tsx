@@ -229,6 +229,7 @@ export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps)
               paymentMethod,
               deliveryMethod,
               estimatedDelivery: estimatedDeliveryDate(deliveryMethod),
+              createdAt: data.createdAt,
               items: items.map((i) => ({ name: i.product.name, size: i.size, qty: i.qty, price: i.product.price })),
             })
             return
@@ -306,6 +307,7 @@ export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps)
   }
 
   async function placeOrder() {
+    if (processing || !!qrPayment) return // prevent duplicate order/payment creation
     setTouched({
       fullName: true,
       phone: true,

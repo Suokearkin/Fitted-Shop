@@ -67,12 +67,15 @@ export function NotificationsDrawer({ open, onClose }: NotificationsDrawerProps)
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'tween', duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="notifications-drawer-title"
             className="fixed right-0 top-0 z-[60] h-full w-full max-w-sm bg-background flex flex-col"
           >
             <div className="flex items-center justify-between px-5 py-4 border-b border-border">
               <div className="flex items-center gap-2">
                 <Bell className="h-4 w-4" />
-                <h3 className="text-sm tracking-[0.1em] uppercase font-semibold">Notifications</h3>
+                <h3 id="notifications-drawer-title" className="text-sm tracking-[0.1em] uppercase font-semibold">Notifications</h3>
               </div>
               <button onClick={onClose} aria-label="Close" className="p-1.5 hover:bg-muted rounded-full">
                 <X className="h-5 w-5" />

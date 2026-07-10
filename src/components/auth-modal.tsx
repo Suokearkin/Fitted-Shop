@@ -2,7 +2,7 @@
 
 import * as React from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, Mail, Lock, User, Loader2, Info } from 'lucide-react'
+import { X, Mail, Lock, User, Loader2, Info, Eye, EyeOff } from 'lucide-react'
 import { signIn } from 'next-auth/react'
 import { toast } from 'sonner'
 import { useEscapeKey } from '@/hooks/use-escape-key'
@@ -14,28 +14,63 @@ interface AuthModalProps {
   message?: string
 }
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
 export function AuthModal({ open, onClose, initialMode = 'login', message }: AuthModalProps) {
   const [mode, setMode] = React.useState<'login' | 'signup'>(initialMode)
   const [email, setEmail] = React.useState('')
   const [name, setName] = React.useState('')
   const [password, setPassword] = React.useState('')
+  const [showPassword, setShowPassword] = React.useState(false)
   const [loading, setLoading] = React.useState(false)
+  const [touched, setTouched] = React.useState<Record<string, boolean>>({})
+
+  const nameRef = React.useRef<HTMLInputElement>(null)
+  const emailRef = React.useRef<HTMLInputElement>(null)
 
   React.useEffect(() => {
     if (open) setMode(initialMode)
   }, [open, initialMode])
 
+  // Autofocus the first field whenever the modal opens or the mode is switched.
+  React.useEffect(() => {
+    if (!open) return
+    const t = setTimeout(() => {
+      ;(mode === 'signup' ? nameRef.current : emailRef.current)?.focus()
+    }, 150)
+    return () => clearTimeout(t)
+  }, [open, mode])
+
   useEscapeKey(open, onClose)
+
+  const errors = React.useMemo(() => {
+    const e: Record<string, string> = {}
+    if (mode === 'signup' && !name.trim()) e.name = 'Please enter your name'
+    if (!email.trim()) e.email = 'Please enter your email'
+    else if (!EMAIL_PATTERN.test(email.trim())) e.email = 'Please enter a valid email address'
+    if (!password) e.password = 'Please enter your password'
+    else if (mode === 'signup' && password.length < 6) e.password = 'Password must be at least 6 characters'
+    return e
+  }, [mode, name, email, password])
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    if (loading) return // prevent duplicate submissions (e.g. double Enter)
+
+    setTouched({ name: true, email: true, password: true })
+    if (Object.keys(errors).length > 0) {
+      toast.error('Please fix the highlighted fields')
+      return
+    }
+
+    const normalizedEmail = email.trim().toLowerCase()
     setLoading(true)
     try {
       if (mode === 'signup') {
         const res = await fetch('/api/auth/signup', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, name, password }),
+          body: JSON.stringify({ email: normalizedEmail, name: name.trim(), password }),
         })
         const data = await res.json()
         if (!res.ok) {
@@ -46,7 +81,7 @@ export function AuthModal({ open, onClose, initialMode = 'login', message }: Aut
       }
       // Sign in (covers both signup-then-login and plain login)
       const result = await signIn('credentials', {
-        email,
+        email: normalizedEmail,
         password,
         redirect: false,
       })
@@ -58,6 +93,8 @@ export function AuthModal({ open, onClose, initialMode = 'login', message }: Aut
         setEmail('')
         setPassword('')
         setName('')
+        setTouched({})
+        setShowPassword(false)
         // Merge guest cart into user cart
         setTimeout(() => {
           fetch('/api/cart', { method: 'PUT', credentials: 'include' }).catch(() => {})
@@ -89,12 +126,15 @@ export function AuthModal({ open, onClose, initialMode = 'login', message }: Aut
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -20, scale: 0.97 }}
             transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="auth-modal-title"
             className="fixed left-1/2 top-1/2 z-[70] w-[92%] max-w-md -translate-x-1/2 -translate-y-1/2 bg-background border border-border shadow-2xl max-h-[92vh] overflow-y-auto scrollbar-thin"
           >
             <div className="flex items-center justify-between px-6 py-5 border-b border-border">
               <div>
                 <p className="text-[10px] tracking-[0.15em] uppercase text-muted-foreground">FITTED®</p>
-                <h3 className="text-lg font-black tracking-tight">
+                <h3 id="auth-modal-title" className="text-lg font-black tracking-tight">
                   {mode === 'login' ? 'SIGN IN' : 'CREATE ACCOUNT'}
                 </h3>
               </div>
@@ -116,7 +156,7 @@ export function AuthModal({ open, onClose, initialMode = 'login', message }: Aut
               <div className="flex border border-border mb-5">
                 <button
                   type="button"
-                  onClick={() => setMode('login')}
+                  onClick={() => { setMode('login'); setTouched({}) }}
                   className={`flex-1 py-2 text-xs tracking-[0.1em] font-medium transition-colors ${
                     mode === 'login' ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground'
                   }`}
@@ -125,7 +165,7 @@ export function AuthModal({ open, onClose, initialMode = 'login', message }: Aut
                 </button>
                 <button
                   type="button"
-                  onClick={() => setMode('signup')}
+                  onClick={() => { setMode('signup'); setTouched({}) }}
                   className={`flex-1 py-2 text-xs tracking-[0.1em] font-medium transition-colors ${
                     mode === 'signup' ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground'
                   }`}
@@ -134,7 +174,7 @@ export function AuthModal({ open, onClose, initialMode = 'login', message }: Aut
                 </button>
               </div>
 
-              <form onSubmit={handleSubmit} className="space-y-4">
+              <form onSubmit={handleSubmit} className="space-y-4" noValidate>
                 {mode === 'signup' && (
                   <div>
                     <label htmlFor="auth-name" className="text-xs tracking-[0.1em] uppercase text-muted-foreground mb-2 block">NAME</label>
@@ -142,13 +182,22 @@ export function AuthModal({ open, onClose, initialMode = 'login', message }: Aut
                       <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                       <input
                         id="auth-name"
+                        ref={nameRef}
                         required
                         value={name}
                         onChange={(e) => setName(e.target.value)}
+                        onBlur={() => setTouched((t) => ({ ...t, name: true }))}
                         placeholder="Your name"
-                        className="w-full bg-transparent border border-border pl-10 pr-3 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
+                        aria-invalid={touched.name && !!errors.name}
+                        aria-describedby={touched.name && errors.name ? 'auth-name-error' : undefined}
+                        className={`w-full bg-transparent border pl-10 pr-3 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-ring transition-colors ${
+                          touched.name && errors.name ? 'border-destructive' : 'border-border'
+                        }`}
                       />
                     </div>
+                    {touched.name && errors.name && (
+                      <p id="auth-name-error" className="mt-1 text-[11px] text-destructive">{errors.name}</p>
+                    )}
                   </div>
                 )}
                 <div>
@@ -157,14 +206,23 @@ export function AuthModal({ open, onClose, initialMode = 'login', message }: Aut
                     <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <input
                       id="auth-email"
+                      ref={emailRef}
                       required
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
+                      onBlur={() => { setEmail((v) => v.trim()); setTouched((t) => ({ ...t, email: true })) }}
                       placeholder="you@email.com"
-                      className="w-full bg-transparent border border-border pl-10 pr-3 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
+                      aria-invalid={touched.email && !!errors.email}
+                      aria-describedby={touched.email && errors.email ? 'auth-email-error' : undefined}
+                      className={`w-full bg-transparent border pl-10 pr-3 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-ring transition-colors ${
+                        touched.email && errors.email ? 'border-destructive' : 'border-border'
+                      }`}
                     />
                   </div>
+                  {touched.email && errors.email && (
+                    <p id="auth-email-error" className="mt-1 text-[11px] text-destructive">{errors.email}</p>
+                  )}
                 </div>
                 <div>
                   <label htmlFor="auth-password" className="text-xs tracking-[0.1em] uppercase text-muted-foreground mb-2 block">PASSWORD</label>
@@ -173,14 +231,31 @@ export function AuthModal({ open, onClose, initialMode = 'login', message }: Aut
                     <input
                       id="auth-password"
                       required
-                      type="password"
+                      type={showPassword ? 'text' : 'password'}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
+                      onBlur={() => setTouched((t) => ({ ...t, password: true }))}
                       placeholder={mode === 'signup' ? 'Min. 6 characters' : '••••••••'}
                       minLength={mode === 'signup' ? 6 : undefined}
-                      className="w-full bg-transparent border border-border pl-10 pr-3 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
+                      aria-invalid={touched.password && !!errors.password}
+                      aria-describedby={touched.password && errors.password ? 'auth-password-error' : undefined}
+                      className={`w-full bg-transparent border pl-10 pr-10 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-ring transition-colors ${
+                        touched.password && errors.password ? 'border-destructive' : 'border-border'
+                      }`}
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      aria-pressed={showPassword}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
                   </div>
+                  {touched.password && errors.password && (
+                    <p id="auth-password-error" className="mt-1 text-[11px] text-destructive">{errors.password}</p>
+                  )}
                 </div>
 
                 <button

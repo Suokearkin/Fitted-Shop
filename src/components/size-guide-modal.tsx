@@ -61,12 +61,15 @@ export function SizeGuideModal({ open, onClose, fit }: SizeGuideModalProps) {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.97 }}
             transition={{ duration: 0.25 }}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="size-guide-title"
             className="fixed left-1/2 top-1/2 z-[70] w-[94%] max-w-lg -translate-x-1/2 -translate-y-1/2 bg-background border border-border shadow-2xl max-h-[90vh] overflow-y-auto scrollbar-thin"
           >
             <div className="flex items-center justify-between px-6 py-4 border-b border-border sticky top-0 bg-background">
               <div className="flex items-center gap-2">
                 <Ruler className="h-4 w-4" />
-                <h3 className="text-sm font-bold tracking-[0.1em] uppercase">Size Guide</h3>
+                <h3 id="size-guide-title" className="text-sm font-bold tracking-[0.1em] uppercase">Size Guide</h3>
               </div>
               <button onClick={onClose} aria-label="Close" className="p-1.5 hover:bg-muted rounded-full">
                 <X className="h-5 w-5" />

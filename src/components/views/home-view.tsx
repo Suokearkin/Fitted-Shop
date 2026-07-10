@@ -1,6 +1,7 @@
 'use client'
 
 import * as React from 'react'
+import Image from 'next/image'
 import { motion } from 'framer-motion'
 import { ArrowRight, ArrowDown, Truck, RefreshCw, Sparkles, Leaf, Recycle, Shield } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -122,10 +123,13 @@ export function HomeView({ products, onNavigate, onOpenProduct }: HomeViewProps)
               className="order-1 lg:order-2 relative"
             >
               <div className="relative aspect-[3/4] sm:aspect-[4/5] lg:aspect-[3/4] overflow-hidden bg-muted">
-                <img
-                  src="/hero/model.png"
+                <Image
+                  src="/images/homepage/hero.png"
                   alt="FITTED FW26 model"
-                  className="h-full w-full object-cover"
+                  fill
+                  sizes="(min-width: 1024px) 50vw, 100vw"
+                  className="object-cover"
+                  priority
                 />
                 {/* Vertical scroll indicator */}
                 <button
@@ -219,16 +223,24 @@ export function HomeView({ products, onNavigate, onOpenProduct }: HomeViewProps)
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3 sm:gap-4">
-              <img
-                src="/lookbook/look-1.png"
-                alt="Lookbook 1"
-                className="aspect-[3/4] object-cover w-full bg-muted"
-              />
-              <img
-                src="/lookbook/look-4.png"
-                alt="Lookbook 4"
-                className="aspect-[3/4] object-cover w-full bg-muted mt-8"
-              />
+              <div className="relative aspect-[3/4] w-full bg-muted">
+                <Image
+                  src="/images/homepage/story-1.png"
+                  alt="Lookbook 1"
+                  fill
+                  sizes="(min-width: 1024px) 25vw, 50vw"
+                  className="object-cover"
+                />
+              </div>
+              <div className="relative aspect-[3/4] w-full bg-muted mt-8">
+                <Image
+                  src="/images/homepage/story-2.png"
+                  alt="Lookbook 4"
+                  fill
+                  sizes="(min-width: 1024px) 25vw, 50vw"
+                  className="object-cover"
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -252,7 +264,7 @@ export function HomeView({ products, onNavigate, onOpenProduct }: HomeViewProps)
             </Button>
           </div>
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-            {['/lookbook/look-1.png', '/lookbook/look-2.png', '/lookbook/look-3.png'].map((src, i) => (
+            {['/images/homepage/lookbook-1.png', '/images/homepage/lookbook-2.png', '/images/homepage/lookbook-3.png'].map((src, i) => (
               <motion.button
                 key={src}
                 initial={{ opacity: 0, y: 20 }}
@@ -264,10 +276,12 @@ export function HomeView({ products, onNavigate, onOpenProduct }: HomeViewProps)
                   i === 2 ? 'col-span-2 lg:col-span-1 aspect-[16/9] lg:aspect-[3/4]' : 'aspect-[3/4]'
                 }`}
               >
-                <img
+                <Image
                   src={src}
                   alt={`Look ${i + 1}`}
-                  className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                  fill
+                  sizes={i === 2 ? '(min-width: 1024px) 33vw, 100vw' : '(min-width: 1024px) 33vw, 50vw'}
+                  className="object-cover transition-transform duration-700 group-hover:scale-105"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
                 <span className="absolute bottom-4 left-4 text-background text-xs tracking-ultra font-semibold opacity-0 group-hover:opacity-100 transition-opacity">

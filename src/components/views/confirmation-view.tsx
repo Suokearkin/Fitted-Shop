@@ -2,7 +2,7 @@
 
 import * as React from 'react'
 import { motion } from 'framer-motion'
-import { Check, Package, Truck, ArrowRight, Mail, Copy } from 'lucide-react'
+import { Check, Package, Truck, ArrowRight, Mail, Copy, Calendar } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatPrimary, formatSecondary, Currency } from '@/lib/currency'
 import type { ViewKey, CompletedOrder } from '@/lib/types'
@@ -99,7 +99,7 @@ export function ConfirmationView({ order, onNavigate }: ConfirmationViewProps) {
           </div>
         </div>
 
-        <div className="border-t border-border p-5">
+        <div className="border-t border-border p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
             <Truck className="h-5 w-5 text-muted-foreground" />
             <div>
@@ -107,6 +107,19 @@ export function ConfirmationView({ order, onNavigate }: ConfirmationViewProps) {
                 Estimated Delivery
               </p>
               <p className="text-sm font-semibold">{order.estimatedDelivery}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <Calendar className="h-5 w-5 text-muted-foreground" />
+            <div>
+              <p className="text-[10px] tracking-[0.15em] uppercase text-muted-foreground">
+                Order Date
+              </p>
+              <p className="text-sm font-semibold">
+                {order.createdAt
+                  ? new Date(order.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                  : new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+              </p>
             </div>
           </div>
         </div>

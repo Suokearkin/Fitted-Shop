@@ -22,6 +22,7 @@ model Product {
   category    String   // TOPS, BOTTOMS, OUTERWEAR, ACCESSORIES
   collection  String?  // FW26, SS26, CORE, etc.
   fit         String   // SMALL, TRUE_TO_SIZE, BAGGY
+  color       String?  // predefined swatch name or a custom admin-entered value
   material    String?  // e.g. "100% Cotton 240gsm"
   care        String?  @db.Text // care instructions
   modelInfo   String?  // e.g. "Male: 188cm, wears M"

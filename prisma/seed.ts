@@ -210,6 +210,39 @@ const helpArticles = [
   { category: 'ORDER', title: 'Can I change or cancel my order?', body: 'Orders can be changed or cancelled within 2 hours of placement. Contact hello@fitted.brand with your order number.', order: 2 },
 ]
 
+/**
+ * Creates or updates the single privileged account of a given role from env vars.
+ * Looked up by role first (not email) so changing the *_EMAIL var updates the existing
+ * account instead of leaving it behind and creating an orphaned duplicate. Falls back to
+ * an email-based upsert on first run / promoting an already-existing user by that email.
+ */
+async function seedPrivilegedUser(
+  role: 'ADMIN' | 'STAFF',
+  envEmailVar: string,
+  envPasswordVar: string,
+  defaultEmail: string,
+  name: string
+) {
+  const email = (process.env[envEmailVar] || defaultEmail).toLowerCase()
+  const password = process.env[envPasswordVar] || 'ChangeMe123!'
+  const hashedPassword = await bcrypt.hash(password, 10)
+
+  const existing = await db.user.findFirst({ where: { role } })
+  if (existing) {
+    await db.user.update({
+      where: { id: existing.id },
+      data: { email, password: hashedPassword },
+    })
+  } else {
+    await db.user.upsert({
+      where: { email },
+      update: { password: hashedPassword, role },
+      create: { email, name, password: hashedPassword, role },
+    })
+  }
+  console.log(`  ✓ ${role.toLowerCase()} user ready: ${email}`)
+}
+
 async function main() {
   console.log('Seeding products...')
   for (const p of products) {
@@ -255,34 +288,10 @@ async function main() {
   }
 
   console.log('Seeding admin user...')
-  const adminEmail = (process.env.ADMIN_EMAIL || 'admin@fitted.local').toLowerCase()
-  const adminPassword = process.env.ADMIN_PASSWORD || 'ChangeMe123!'
-  await db.user.upsert({
-    where: { email: adminEmail },
-    update: { role: 'ADMIN' },
-    create: {
-      email: adminEmail,
-      name: 'Admin',
-      password: await bcrypt.hash(adminPassword, 10),
-      role: 'ADMIN',
-    },
-  })
-  console.log(`  ✓ admin user ready: ${adminEmail}`)
+  await seedPrivilegedUser('ADMIN', 'ADMIN_EMAIL', 'ADMIN_PASSWORD', 'admin@fitted.local', 'Admin')
 
   console.log('Seeding staff user...')
-  const staffEmail = (process.env.STAFF_EMAIL || 'staff@fitted.local').toLowerCase()
-  const staffPassword = process.env.STAFF_PASSWORD || 'ChangeMe123!'
-  await db.user.upsert({
-    where: { email: staffEmail },
-    update: { role: 'STAFF' },
-    create: {
-      email: staffEmail,
-      name: 'Staff',
-      password: await bcrypt.hash(staffPassword, 10),
-      role: 'STAFF',
-    },
-  })
-  console.log(`  ✓ staff user ready: ${staffEmail}`)
+  await seedPrivilegedUser('STAFF', 'STAFF_EMAIL', 'STAFF_PASSWORD', 'staff@fitted.local', 'Staff')
 
   console.log('Seed complete.')
 }

@@ -134,5 +134,6 @@ export interface CompletedOrder {
   paymentMethod: string
   deliveryMethod: string
   estimatedDelivery: string
+  createdAt: string
   items: Array<{ name: string; size: string; qty: number; price: number }>
 }

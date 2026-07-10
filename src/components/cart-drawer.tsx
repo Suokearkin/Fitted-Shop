@@ -86,13 +86,16 @@ export function CartDrawer({ open, onClose, onNavigate }: CartDrawerProps) {
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'tween', duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cart-drawer-title"
             className="fixed right-0 top-0 z-[60] h-full w-full max-w-md bg-background flex flex-col"
           >
             {/* Header */}
             <div className="flex items-center justify-between px-5 py-4 border-b border-border">
               <div className="flex items-center gap-2">
                 <ShoppingBag className="h-4 w-4" />
-                <h3 className="text-sm tracking-ultra font-semibold">
+                <h3 id="cart-drawer-title" className="text-sm tracking-ultra font-semibold">
                   YOUR CART ({items.length})
                 </h3>
               </div>
@@ -206,7 +209,8 @@ export function CartDrawer({ open, onClose, onNavigate }: CartDrawerProps) {
                   )}
                   <button
                     onClick={goToCheckout}
-                    className="flex w-full h-12 items-center justify-center gap-2 bg-foreground text-background text-sm font-semibold uppercase tracking-[0.1em] hover:bg-foreground/90 transition-colors"
+                    disabled={loading}
+                    className="flex w-full h-12 items-center justify-center gap-2 bg-foreground text-background text-sm font-semibold uppercase tracking-[0.1em] hover:bg-foreground/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     CHECKOUT
                     <ArrowRight className="h-4 w-4" />

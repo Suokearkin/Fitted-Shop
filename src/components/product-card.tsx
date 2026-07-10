@@ -113,7 +113,15 @@ export function ProductCard({ product, index = 0, onOpen, onQuickAdd }: ProductC
                 : 'bg-background/85 backdrop-blur text-foreground hover:bg-background opacity-0 group-hover:opacity-100'
             }`}
           >
-            <Heart className={`h-4 w-4 ${wishlisted ? 'fill-current' : ''}`} />
+            <motion.span
+              key={wishlisted ? 'filled' : 'empty'}
+              initial={{ scale: 0.6 }}
+              animate={{ scale: 1 }}
+              transition={{ type: 'spring', stiffness: 400, damping: 15 }}
+              className="flex items-center justify-center"
+            >
+              <Heart className={`h-4 w-4 ${wishlisted ? 'fill-current' : ''}`} />
+            </motion.span>
           </button>
 
           {/* Quick add */}

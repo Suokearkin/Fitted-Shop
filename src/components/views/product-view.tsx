@@ -1,6 +1,8 @@
 'use client'
 
 import * as React from 'react'
+import Image from 'next/image'
+import dynamic from 'next/dynamic'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   Star,
@@ -25,7 +27,6 @@ import { toast } from 'sonner'
 import { useSession } from 'next-auth/react'
 import { Button } from '@/components/ui/button'
 import { ProductCard } from '@/components/product-card'
-import { SizeGuideModal } from '@/components/size-guide-modal'
 import { ReviewsSection } from '@/components/reviews-section'
 import { useCart } from '@/components/cart-provider'
 import { useWishlist } from '@/components/wishlist-provider'
@@ -43,6 +44,9 @@ interface ProductViewProps {
   onNavigate: (view: ViewKey) => void
   onOpenCart: () => void
 }
+
+// Rarely opened — code-split out of the product page's initial bundle.
+const SizeGuideModal = dynamic(() => import('@/components/size-guide-modal').then((m) => m.SizeGuideModal), { ssr: false })
 
 const FIT_TABS: { key: Product['fit']; label: string; male: string; female: string }[] = [
   { key: 'SMALL', label: 'Small', male: 'Male: 188cm 6\'1" | Size: L', female: 'Female: 165cm 5\'5" | Size: XS' },
@@ -62,6 +66,7 @@ export function ProductView({
   onOpenCart,
 }: ProductViewProps) {
   const [activeImg, setActiveImg] = React.useState(0)
+  const [imgLoaded, setImgLoaded] = React.useState(false)
   const [size, setSize] = React.useState<string>('')
   const [qty, setQty] = React.useState(1)
   const [activeFit, setActiveFit] = React.useState<Product['fit']>(product.fit)
@@ -71,7 +76,7 @@ export function ProductView({
   const [sizeGuideOpen, setSizeGuideOpen] = React.useState(false)
   const [tab, setTab] = React.useState<Tab>('Details')
   const { add } = useCart()
-  const { toggle: toggleWishlist, has: hasWishlist } = useWishlist()
+  const { toggle: toggleWishlist, has: hasWishlist, loading: wishlistLoading } = useWishlist()
   const { addView } = useRecentlyViewed()
   const { status } = useSession()
   const statusRef = React.useRef(status)
@@ -80,12 +85,18 @@ export function ProductView({
 
   React.useEffect(() => {
     setActiveImg(0)
+    setImgLoaded(false)
     setSize('')
     setQty(1)
     setActiveFit(product.fit)
     setTab('Details')
     addView(product.id)
   }, [product.id, product.fit, addView])
+
+  function selectImage(i: number) {
+    setImgLoaded(false)
+    setActiveImg(i)
+  }
 
   async function handleAddToCart(buyNow = false) {
     if (!product.inStock || product.stockQty <= 0) return
@@ -187,11 +198,15 @@ export function ProductView({
                 onMouseMove={handleZoomMove}
                 className="relative aspect-square overflow-hidden bg-muted cursor-zoom-in"
               >
-                <img
+                <Image
                   src={productImageSrc(product.images, activeImg)}
                   alt={product.name}
+                  fill
+                  sizes="(min-width: 1024px) 50vw, 100vw"
+                  priority={activeImg === 0}
                   onError={handleProductImageError}
-                  className="h-full w-full object-cover transition-transform duration-200"
+                  onLoad={() => setImgLoaded(true)}
+                  className={`object-cover transition-[opacity,transform] duration-200 ${imgLoaded ? 'opacity-100' : 'opacity-0'}`}
                   style={zoom ? { transformOrigin: `${zoomPos.x}% ${zoomPos.y}%`, transform: 'scale(1.8)' } : undefined}
                 />
                 {product.badge && (
@@ -210,12 +225,21 @@ export function ProductView({
                   {product.images.map((img, i) => (
                     <button
                       key={i}
-                      onClick={() => setActiveImg(i)}
-                      className={`aspect-square overflow-hidden bg-muted border-2 transition-colors ${
+                      onClick={() => selectImage(i)}
+                      aria-label={`View image ${i + 1} of ${product.images.length}`}
+                      aria-pressed={activeImg === i}
+                      className={`relative aspect-square overflow-hidden bg-muted border-2 transition-colors ${
                         activeImg === i ? 'border-foreground' : 'border-transparent hover:border-foreground/40'
                       }`}
                     >
-                      <img src={img} alt={`${product.name} ${i + 1}`} onError={handleProductImageError} className="h-full w-full object-cover" />
+                      <Image
+                        src={img}
+                        alt={`${product.name} ${i + 1}`}
+                        fill
+                        sizes="25vw"
+                        onError={handleProductImageError}
+                        className="object-cover"
+                      />
                     </button>
                   ))}
                 </div>
@@ -277,8 +301,9 @@ export function ProductView({
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {product.sizes.map((s) => {
-                    // Mark XXL as unavailable when stock is low to demonstrate disabled state
-                    const unavailable = outOfStock || (product.stockQty <= 3 && s === 'XXL')
+                    // Stock is tracked per-product, not per-size, so "unavailable" only
+                    // reflects the product being fully out of stock.
+                    const unavailable = outOfStock
                     const active = size === s
                     return (
                       <button
@@ -372,13 +397,22 @@ export function ProductView({
               <div className="mt-3 flex gap-3 max-[480px]:grid max-[480px]:grid-cols-[1fr_auto]">
                 <button
                   onClick={handleWishlist}
-                  className={`flex-1 flex h-11 items-center justify-center gap-2 border text-sm font-semibold uppercase tracking-[0.1em] transition-colors ${
+                  disabled={wishlistLoading}
+                  className={`flex-1 flex h-11 items-center justify-center gap-2 border text-sm font-semibold uppercase tracking-[0.1em] transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${
                     wishlisted
                       ? 'border-foreground bg-foreground text-background'
                       : 'border-border hover:border-foreground'
                   }`}
                 >
-                  <Heart className={`h-4 w-4 ${wishlisted ? 'fill-current' : ''}`} />
+                  <motion.span
+                    key={wishlisted ? 'filled' : 'empty'}
+                    initial={{ scale: 0.6 }}
+                    animate={{ scale: 1 }}
+                    transition={{ type: 'spring', stiffness: 400, damping: 15 }}
+                    className="flex items-center justify-center"
+                  >
+                    <Heart className={`h-4 w-4 ${wishlisted ? 'fill-current' : ''}`} />
+                  </motion.span>
                   {wishlisted ? 'Remove from Wishlist' : 'Add to Wishlist'}
                 </button>
                 <button

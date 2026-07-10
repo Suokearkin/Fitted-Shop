@@ -1,14 +1,12 @@
 'use client'
 
 import * as React from 'react'
+import dynamic from 'next/dynamic'
 import { SiteHeader } from '@/components/site-header'
 import { SiteFooter } from '@/components/site-footer'
 import { CartDrawer } from '@/components/cart-drawer'
 import { CartProvider } from '@/components/cart-provider'
 import { WishlistProvider } from '@/components/wishlist-provider'
-import { SearchOverlay } from '@/components/search-overlay'
-import { NotificationsDrawer } from '@/components/notifications-drawer'
-import { AuthModal } from '@/components/auth-modal'
 import { HomeView } from '@/components/views/home-view'
 import { CollectionView } from '@/components/views/collection-view'
 import { LookbookView } from '@/components/views/lookbook-view'
@@ -26,6 +24,12 @@ import { AccountView } from '@/components/views/account-view'
 import { OrdersView } from '@/components/views/orders-view'
 import { HelpView } from '@/components/views/help-view'
 import type { NavState, Product, ViewKey, CompletedOrder } from '@/lib/types'
+
+// Occasional-use overlays are mounted on every page regardless of which view is
+// active — code-split them out of the initial bundle since most visits never open them.
+const SearchOverlay = dynamic(() => import('@/components/search-overlay').then((m) => m.SearchOverlay), { ssr: false })
+const NotificationsDrawer = dynamic(() => import('@/components/notifications-drawer').then((m) => m.NotificationsDrawer), { ssr: false })
+const AuthModal = dynamic(() => import('@/components/auth-modal').then((m) => m.AuthModal), { ssr: false })
 
 export default function Home() {
   const [nav, setNav] = React.useState<NavState>({ view: 'home' })
@@ -130,6 +134,7 @@ export default function Home() {
                 paymentMethod: data.paymentMethod || 'cards',
                 deliveryMethod: data.deliveryMethod || 'standard',
                 estimatedDelivery: data.estimatedDelivery || '',
+                createdAt: data.createdAt,
                 items: data.items,
               })
               setNav({ view: 'confirmation' })
