@@ -124,7 +124,7 @@ export function HomeView({ products, onNavigate, onOpenProduct }: HomeViewProps)
             >
               <div className="relative aspect-[3/4] sm:aspect-[4/5] lg:aspect-[3/4] overflow-hidden bg-muted">
                 <Image
-                  src="/images/homepage/hero.png"
+                  src="/images/homepage/hero.jpg"
                   alt="FITTED FW26 model"
                   fill
                   sizes="(min-width: 1024px) 50vw, 100vw"
@@ -225,7 +225,7 @@ export function HomeView({ products, onNavigate, onOpenProduct }: HomeViewProps)
             <div className="grid grid-cols-2 gap-3 sm:gap-4">
               <div className="relative aspect-[3/4] w-full bg-muted">
                 <Image
-                  src="/images/homepage/story-1.png"
+                  src="/images/homepage/story-1.jpg"
                   alt="Lookbook 1"
                   fill
                   sizes="(min-width: 1024px) 25vw, 50vw"
@@ -234,8 +234,8 @@ export function HomeView({ products, onNavigate, onOpenProduct }: HomeViewProps)
               </div>
               <div className="relative aspect-[3/4] w-full bg-muted mt-8">
                 <Image
-                  src="/images/homepage/story-2.png"
-                  alt="Lookbook 4"
+                  src="/images/homepage/story-2.jpg"
+                  alt="Lookbook 2"
                   fill
                   sizes="(min-width: 1024px) 25vw, 50vw"
                   className="object-cover"
@@ -264,7 +264,7 @@ export function HomeView({ products, onNavigate, onOpenProduct }: HomeViewProps)
             </Button>
           </div>
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-            {['/images/homepage/lookbook-1.png', '/images/homepage/lookbook-2.png', '/images/homepage/lookbook-3.png'].map((src, i) => (
+            {['/images/homepage/lookbook-1.jpg', '/images/homepage/lookbook-2.jpg', '/images/homepage/lookbook-3.jpg'].map((src, i) => (
               <motion.button
                 key={src}
                 initial={{ opacity: 0, y: 20 }}
