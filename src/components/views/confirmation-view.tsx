@@ -34,11 +34,10 @@ export function ConfirmationView({ order, onNavigate }: ConfirmationViewProps) {
   const currency = (order.currency as Currency) || 'USD'
   const paymentMethodLabels: Record<string, string> = {
     cod: 'Cash on Delivery',
-    abapay_khqr: 'ABA KHQR',
-    abapay_khqr_deeplink: 'ABA KHQR',
+    khqr: 'KHQR',
   }
   const isCod = order.paymentMethod === 'cod'
-  const paidLabel = paymentMethodLabels[order.paymentMethod] || 'ABA KHQR'
+  const paidLabel = paymentMethodLabels[order.paymentMethod] || 'KHQR'
 
   function copyOrderNumber() {
     navigator.clipboard?.writeText(orderNumber)

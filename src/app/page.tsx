@@ -100,7 +100,7 @@ export default function Home() {
     window.dispatchEvent(new CustomEvent('fitted:order-complete'))
   }, [])
 
-  // PayWay redirects the browser back here via continue_success_url/cancel_url
+  // CamRapidPay redirects the browser back here via success_url on completion
   // (the webhook, which actually confirms payment, is a separate server-to-server
   // call — never trust these query params alone, always re-fetch the real status).
   React.useEffect(() => {
@@ -131,7 +131,7 @@ export default function Home() {
                 fullName: data.fullName,
                 total: data.total,
                 currency: data.currency,
-                paymentMethod: data.paymentMethod || 'abapay_khqr_deeplink',
+                paymentMethod: data.paymentMethod || 'khqr',
                 deliveryMethod: data.deliveryMethod || 'standard',
                 estimatedDelivery: data.estimatedDelivery || '',
                 createdAt: data.createdAt,

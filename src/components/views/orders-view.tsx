@@ -220,7 +220,7 @@ export function OrdersView({ onNavigate }: OrdersViewProps) {
 
                     <div className="flex items-center justify-between pt-2">
                       <div className="text-sm space-y-1">
-                        <p className="text-muted-foreground">Payment: {order.paymentMethod || 'ABA PayWay'}</p>
+                        <p className="text-muted-foreground">Payment: {order.paymentMethod || 'KHQR'}</p>
                         {order.refund ? (
                           <Badge variant="secondary">Refund {order.refund.status.replace('_', ' ').toLowerCase()}</Badge>
                         ) : canRequestRefund ? (

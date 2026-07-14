@@ -3,9 +3,9 @@ import { getServerSession } from 'next-auth'
 import { db } from '@/lib/db'
 import { authOptions } from '@/lib/auth'
 
-// Used by the checkout view to poll for an async PayWay payment result, and by
-// the root page to reconstruct a confirmation/failed/cancelled screen after
-// PayWay redirects the browser back via continue_success_url/cancel_url.
+// Used by the checkout view to poll for an async CamRapidPay KHQR payment result,
+// and by the root page to reconstruct a confirmation/failed/cancelled screen after
+// CamRapidPay redirects the browser back via success_url.
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const order = await db.order.findUnique({ where: { id } })

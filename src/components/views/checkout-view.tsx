@@ -31,11 +31,8 @@ import {
 } from '@/lib/currency'
 import { productImageSrc, handleProductImageError } from '@/lib/image'
 import type { ViewKey, CompletedOrder } from '@/lib/types'
-import type { PaywayPaymentOption } from '@/lib/payway'
 
-// Cash on Delivery is a checkout-only concept — it never touches the PayWay
-// integration, so it's added as a sibling to (not a member of) PaywayPaymentOption.
-type CheckoutPaymentMethod = PaywayPaymentOption | 'cod'
+type CheckoutPaymentMethod = 'cod' | 'khqr'
 
 // ---------------------------------------------------------------------------
 // Config
@@ -137,7 +134,7 @@ export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps)
   const [processing, setProcessing] = React.useState(false)
   const [touched, setTouched] = React.useState<Record<string, boolean>>({})
   const [qrPayment, setQrPayment] = React.useState<
-    null | { orderId: string; qrImage?: string; checkoutQrUrl?: string; qrString?: string; abapayDeeplink?: string }
+    null | { orderId: string; qrImage: string; paymentUrl: string; expiresIn: string }
   >(null)
   const [qrStatus, setQrStatus] = React.useState<'awaiting' | 'paid' | 'failed' | 'timeout'>('awaiting')
   const isCod = paymentMethod === 'cod'
@@ -190,7 +187,7 @@ export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps)
 
   const isValid = Object.keys(errors).length === 0 && items.length > 0
 
-  // Poll for the webhook-driven payment result while showing a PayWay QR in-page.
+  // Poll for the webhook-driven payment result while showing a KHQR code in-page.
   // Capped at 100 attempts (~5 minutes) so a customer is never left waiting forever —
   // after that we surface a timeout state with Retry Payment / Return to Checkout.
   const QR_MAX_POLL_ATTEMPTS = 100
@@ -240,23 +237,22 @@ export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps)
     if (!qrPayment) return
     setProcessing(true)
     try {
-      const paywayRes = await fetch('/api/payments/payway', {
+      const khqrRes = await fetch('/api/payments/camrapidpay', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ orderId: qrPayment.orderId, paymentOption: paymentMethod }),
+        body: JSON.stringify({ orderId: qrPayment.orderId }),
       })
-      const paywayData = await paywayRes.json()
-      if (!paywayRes.ok) {
-        toast.error(paywayData.error || 'Could not restart payment. Please try again.')
+      const khqrData = await khqrRes.json()
+      if (!khqrRes.ok) {
+        toast.error(khqrData.error || 'Could not restart payment. Please try again.')
         return
       }
       setQrPayment({
         orderId: qrPayment.orderId,
-        qrImage: paywayData.qrImage,
-        checkoutQrUrl: paywayData.checkoutQrUrl,
-        qrString: paywayData.qrString,
-        abapayDeeplink: paywayData.abapayDeeplink,
+        qrImage: khqrData.qrImage,
+        paymentUrl: khqrData.paymentUrl,
+        expiresIn: khqrData.expiresIn,
       })
       setQrStatus('awaiting')
     } catch {
@@ -349,7 +345,7 @@ export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps)
       }
       const { orderId } = await orderRes.json()
 
-      // Cash on Delivery never touches PayWay — the order is created with
+      // Cash on Delivery never touches CamRapidPay — the order is created with
       // paymentStatus PENDING (the API's default) and the customer is done.
       if (isCod) {
         await clear()
@@ -369,25 +365,24 @@ export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps)
         return
       }
 
-      const paywayRes = await fetch('/api/payments/payway', {
+      const khqrRes = await fetch('/api/payments/camrapidpay', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ orderId, paymentOption: paymentMethod }),
+        body: JSON.stringify({ orderId }),
       })
-      const paywayData = await paywayRes.json()
-      if (!paywayRes.ok) {
-        toast.error(paywayData.error || 'Could not start payment. Please try again.')
+      const khqrData = await khqrRes.json()
+      if (!khqrRes.ok) {
+        toast.error(khqrData.error || 'Could not start payment. Please try again.')
         return
       }
 
-      if (paywayData.mode === 'qr') {
+      if (khqrData.mode === 'qr') {
         setQrPayment({
           orderId,
-          qrImage: paywayData.qrImage,
-          checkoutQrUrl: paywayData.checkoutQrUrl,
-          qrString: paywayData.qrString,
-          abapayDeeplink: paywayData.abapayDeeplink,
+          qrImage: khqrData.qrImage,
+          paymentUrl: khqrData.paymentUrl,
+          expiresIn: khqrData.expiresIn,
         })
         setQrStatus('awaiting')
       }
@@ -597,7 +592,7 @@ export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps)
             {/* Payment method */}
             <Section number="03" title="Payment Method">
               {qrPayment ? (
-                <PaywayQrPanel
+                <KhqrPanel
                   qrPayment={qrPayment}
                   status={qrStatus}
                   onRetry={retryQrPayment}
@@ -621,9 +616,9 @@ export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps)
                           icon: Banknote,
                         },
                         {
-                          value: 'abapay_khqr_deeplink' as const,
-                          label: 'ABA KHQR',
-                          description: 'Scan to pay instantly with ABA Mobile or any KHQR app.',
+                          value: 'khqr' as const,
+                          label: 'KHQR',
+                          description: 'Scan to pay instantly with any Bakong-supported bank app.',
                           icon: QrCode,
                         },
                       ]
@@ -671,7 +666,7 @@ export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps)
                     <Lock className="h-3 w-3" />
                     {isCod
                       ? 'Pay with cash when your order is delivered.'
-                      : "You'll complete payment via ABA KHQR. We never see or store your payment details."}
+                      : "You'll complete payment via KHQR. We never see or store your payment details."}
                   </p>
                 </>
               )}
@@ -836,7 +831,7 @@ export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps)
               <div className="px-5 py-4 border-t border-border space-y-1.5">
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted-foreground">Payment Method</span>
-                  <span className="font-semibold">{isCod ? 'Cash on Delivery' : 'ABA KHQR'}</span>
+                  <span className="font-semibold">{isCod ? 'Cash on Delivery' : 'KHQR'}</span>
                 </div>
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted-foreground">Payment Status</span>
@@ -1085,20 +1080,19 @@ function SummaryRow({
   )
 }
 
-function PaywayQrPanel({
+function KhqrPanel({
   qrPayment,
   status,
   onRetry,
   onReturnToCheckout,
   retrying,
 }: {
-  qrPayment: { qrImage?: string; checkoutQrUrl?: string; qrString?: string; abapayDeeplink?: string }
+  qrPayment: { qrImage?: string; paymentUrl?: string; expiresIn?: string }
   status: 'awaiting' | 'paid' | 'failed' | 'timeout'
   onRetry: () => void
   onReturnToCheckout: () => void
   retrying: boolean
 }) {
-  const qrSrc = qrPayment.qrImage || qrPayment.checkoutQrUrl
   const needsRecovery = status === 'failed' || status === 'timeout'
   return (
     <div className="space-y-4">
@@ -1114,10 +1108,10 @@ function PaywayQrPanel({
                 : 'No charge was made. You can try again or go back to checkout.'}
             </p>
           </div>
-        ) : qrSrc ? (
+        ) : qrPayment.qrImage ? (
           <img
-            src={qrSrc}
-            alt="ABA PayWay QR code"
+            src={qrPayment.qrImage}
+            alt="KHQR code"
             className="h-56 w-56 bg-white p-2 rounded-lg"
           />
         ) : (
@@ -1133,19 +1127,22 @@ function PaywayQrPanel({
           Waiting for payment confirmation…
         </p>
       )}
-      {qrPayment.abapayDeeplink && status === 'awaiting' && (
+      {qrPayment.paymentUrl && status === 'awaiting' && (
         <a
-          href={qrPayment.abapayDeeplink}
+          href={qrPayment.paymentUrl}
+          target="_blank"
+          rel="noopener noreferrer"
           className="flex w-full h-12 items-center justify-center gap-2 border border-foreground text-sm font-semibold uppercase tracking-[0.1em] hover:bg-foreground hover:text-background transition-colors"
         >
           <Check className="h-4 w-4" />
-          Open in ABA Mobile
+          Open Payment Page
         </a>
       )}
       {status === 'awaiting' && (
         <p className="text-[11px] text-muted-foreground text-center">
           Open your banking app, scan the code, and confirm the transfer. This updates automatically —
-          don&apos;t close this tab while your payment is processing.
+          don&apos;t close this tab while your payment is processing
+          {qrPayment.expiresIn ? ` (expires in ${qrPayment.expiresIn})` : ''}.
         </p>
       )}
 

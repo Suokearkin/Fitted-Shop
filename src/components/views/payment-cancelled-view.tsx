@@ -11,7 +11,7 @@ export function PaymentCancelledView({ onNavigate }: { onNavigate: (view: ViewKe
       </div>
       <h1 className="mt-6 text-3xl font-black tracking-tight">Payment cancelled</h1>
       <p className="mt-3 text-sm text-muted-foreground">
-        You cancelled the payment on ABA PayWay. Nothing was charged, and your cart is still saved.
+        You cancelled the payment. Nothing was charged, and your cart is still saved.
       </p>
       <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
         <button

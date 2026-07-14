@@ -65,8 +65,8 @@ export async function POST(req: NextRequest) {
     const session = await getServerSession(authOptions)
     const userId = (session?.user as { id?: string } | undefined)?.id || null
 
-    // cartSessionId lets the (server-to-server, cookie-less) PayWay webhook clear
-    // a guest's cart later, once payment is confirmed.
+    // cartSessionId lets the (server-to-server, cookie-less) CamRapidPay webhook
+    // clear a guest's cart later, once payment is confirmed.
     const cartSessionId = req.cookies.get(CART_COOKIE)?.value || null
     const metadataJson = JSON.stringify({
       province,
@@ -113,9 +113,10 @@ export async function POST(req: NextRequest) {
     })
 
     // Note: the cart is NOT cleared here and no "confirmed" notification is sent yet —
-    // payment hasn't happened. Both happen once the PayWay webhook confirms payment
-    // (see /api/payments/payway/webhook), so an abandoned/failed payment leaves the
-    // cart intact for retry.
+    // payment hasn't happened. Both happen once the CamRapidPay webhook confirms payment
+    // (see /api/payments/camrapidpay/webhook), so an abandoned/failed payment leaves the
+    // cart intact for retry. (Cash on Delivery is the exception — the checkout view
+    // clears the cart immediately since there's no payment step to wait for.)
     return NextResponse.json({ success: true, orderId: order.id })
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 })
