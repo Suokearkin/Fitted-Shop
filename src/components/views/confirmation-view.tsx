@@ -33,11 +33,12 @@ export function ConfirmationView({ order, onNavigate }: ConfirmationViewProps) {
   const orderNumber = order.orderId.slice(-8).toUpperCase()
   const currency = (order.currency as Currency) || 'USD'
   const paymentMethodLabels: Record<string, string> = {
-    cards: 'Card Payment',
-    abapay_khqr: 'ABA Pay',
-    abapay_khqr_deeplink: 'KHQR',
+    cod: 'Cash on Delivery',
+    abapay_khqr: 'ABA KHQR',
+    abapay_khqr_deeplink: 'ABA KHQR',
   }
-  const paidLabel = paymentMethodLabels[order.paymentMethod] || 'ABA PayWay'
+  const isCod = order.paymentMethod === 'cod'
+  const paidLabel = paymentMethodLabels[order.paymentMethod] || 'ABA KHQR'
 
   function copyOrderNumber() {
     navigator.clipboard?.writeText(orderNumber)
@@ -92,10 +93,12 @@ export function ConfirmationView({ order, onNavigate }: ConfirmationViewProps) {
           <div className="p-5">
             <p className="text-[10px] tracking-[0.15em] uppercase text-muted-foreground">Payment Status</p>
             <div className="mt-1.5 flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-foreground" />
-              <span className="text-lg font-bold tracking-tight">Paid</span>
+              <span className={`h-2 w-2 rounded-full ${isCod ? 'bg-amber-500' : 'bg-foreground'}`} />
+              <span className="text-lg font-bold tracking-tight">{isCod ? 'Pending' : 'Paid'}</span>
             </div>
-            <p className="text-[11px] text-muted-foreground mt-0.5">via {paidLabel}</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">
+              {isCod ? 'Pay with cash on delivery' : `via ${paidLabel}`}
+            </p>
           </div>
         </div>
 

@@ -54,7 +54,7 @@ export function AboutView({ onNavigate }: AboutViewProps) {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10">
           <div className="relative aspect-[16/9] sm:aspect-[2/1] overflow-hidden bg-muted">
             <img
-              src="/about/atelier.png"
+              src="/about/atelier.jpg"
               alt="FITTED atelier"
               className="h-full w-full object-cover"
             />

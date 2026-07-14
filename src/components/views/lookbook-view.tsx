@@ -12,10 +12,10 @@ interface LookbookViewProps {
 }
 
 const LOOKS = [
-  { src: '/lookbook/look-1.png', title: 'LOOK 01 — CULTURE HOODIE', desc: 'Oversized hoodie + cargo pants. Pure streetwear uniform.', slug: 'culture-hoodie', span: 'lg:col-span-2 lg:row-span-2 aspect-[3/4] lg:aspect-auto' },
-  { src: '/lookbook/look-2.png', title: 'LOOK 02 — ATELIER LS', desc: 'Long sleeve layering piece, minimalist cut.', slug: 'atelier-long-sleeve', span: 'aspect-[3/4]' },
-  { src: '/lookbook/look-3.png', title: 'LOOK 03 — DUO', desc: 'Two-model editorial. FW26 monochrome study.', slug: 'culture-hoodie', span: 'lg:col-span-2 aspect-[16/9]' },
-  { src: '/lookbook/look-4.png', title: 'LOOK 04 — FOUNDATIONS', desc: 'Beanie + hoodie close-up. Cold-weather staples.', slug: 'foundations-beanie', span: 'aspect-[3/4]' },
+  { src: '/lookbook/lookbook-1.jpg', title: 'LOOK 01 — CULTURE HOODIE', desc: 'Oversized hoodie + cargo pants. Pure streetwear uniform.', slug: 'culture-hoodie', span: 'lg:col-span-2 lg:row-span-2 aspect-[3/4] lg:aspect-auto' },
+  { src: '/lookbook/lookbook-2.jpg', title: 'LOOK 02 — ATELIER LS', desc: 'Long sleeve layering piece, minimalist cut.', slug: 'atelier-long-sleeve', span: 'aspect-[3/4]' },
+  { src: '/lookbook/lookbook-3.jpg', title: 'LOOK 03 — DUO', desc: 'Two-model editorial. FW26 monochrome study.', slug: 'culture-hoodie', span: 'lg:col-span-2 aspect-[16/9]' },
+  { src: '/lookbook/lookbook-4.jpg', title: 'LOOK 04 — FOUNDATIONS', desc: 'Beanie + hoodie close-up. Cold-weather staples.', slug: 'foundations-beanie', span: 'aspect-[3/4]' },
 ]
 
 export function LookbookView({ onNavigate, onOpenProduct }: LookbookViewProps) {

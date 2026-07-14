@@ -10,7 +10,7 @@ import {
   RefreshCw,
   Headset,
   Check,
-  CreditCard,
+  Banknote,
   Truck,
   Store,
   Zap,
@@ -19,7 +19,6 @@ import {
   Loader2,
   ChevronRight,
   ShoppingCart,
-  Smartphone,
   QrCode,
 } from 'lucide-react'
 import { useSession } from 'next-auth/react'
@@ -33,6 +32,10 @@ import {
 import { productImageSrc, handleProductImageError } from '@/lib/image'
 import type { ViewKey, CompletedOrder } from '@/lib/types'
 import type { PaywayPaymentOption } from '@/lib/payway'
+
+// Cash on Delivery is a checkout-only concept — it never touches the PayWay
+// integration, so it's added as a sibling to (not a member of) PaywayPaymentOption.
+type CheckoutPaymentMethod = PaywayPaymentOption | 'cod'
 
 // ---------------------------------------------------------------------------
 // Config
@@ -97,23 +100,6 @@ function estimatedDeliveryDate(methodId: string): string {
   return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
 }
 
-/** Auto-submits a hidden form to PayWay's hosted checkout — the browser itself
- * POSTs there and lands on PayWay's page; we never proxy that HTML ourselves. */
-function submitPaywayForm(actionUrl: string, fields: Record<string, string>) {
-  const form = document.createElement('form')
-  form.method = 'POST'
-  form.action = actionUrl
-  for (const [name, value] of Object.entries(fields)) {
-    const input = document.createElement('input')
-    input.type = 'hidden'
-    input.name = name
-    input.value = value
-    form.appendChild(input)
-  }
-  document.body.appendChild(form)
-  form.submit()
-}
-
 // ---------------------------------------------------------------------------
 // Main component
 // ---------------------------------------------------------------------------
@@ -124,7 +110,7 @@ interface CheckoutViewProps {
 }
 
 export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps) {
-  const { items } = useCart()
+  const { items, clear } = useCart()
   const { data: session } = useSession()
 
   const [displayCurrency, setDisplayCurrency] = React.useState<Currency>('USD')
@@ -142,7 +128,7 @@ export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps)
     saveAddress: true,
   })
   const [deliveryMethod, setDeliveryMethod] = React.useState<string>('standard')
-  const [paymentMethod, setPaymentMethod] = React.useState<PaywayPaymentOption>('cards')
+  const [paymentMethod, setPaymentMethod] = React.useState<CheckoutPaymentMethod>('cod')
   const [discountCode, setDiscountCode] = React.useState('')
   const [appliedDiscount, setAppliedDiscount] = React.useState<
     null | { code: string; type: 'percent' | 'fixed'; value: number; label: string }
@@ -154,7 +140,7 @@ export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps)
     null | { orderId: string; qrImage?: string; checkoutQrUrl?: string; qrString?: string; abapayDeeplink?: string }
   >(null)
   const [qrStatus, setQrStatus] = React.useState<'awaiting' | 'paid' | 'failed' | 'timeout'>('awaiting')
-  const isQrPaymentMethod = paymentMethod === 'abapay_khqr' || paymentMethod === 'abapay_khqr_deeplink'
+  const isCod = paymentMethod === 'cod'
 
   // Prefill from session
   React.useEffect(() => {
@@ -363,6 +349,26 @@ export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps)
       }
       const { orderId } = await orderRes.json()
 
+      // Cash on Delivery never touches PayWay — the order is created with
+      // paymentStatus PENDING (the API's default) and the customer is done.
+      if (isCod) {
+        await clear()
+        onOrderComplete({
+          id: orderId,
+          orderId,
+          email: shipping.email,
+          fullName: shipping.fullName,
+          total,
+          currency: displayCurrency,
+          paymentMethod,
+          deliveryMethod,
+          estimatedDelivery: est,
+          createdAt: new Date().toISOString(),
+          items: items.map((i) => ({ name: i.product.name, size: i.size, qty: i.qty, price: i.product.price })),
+        })
+        return
+      }
+
       const paywayRes = await fetch('/api/payments/payway', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -375,10 +381,6 @@ export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps)
         return
       }
 
-      if (paywayData.mode === 'redirect_form') {
-        submitPaywayForm(paywayData.actionUrl, paywayData.fields)
-        return // browser is navigating away to PayWay's hosted page
-      }
       if (paywayData.mode === 'qr') {
         setQrPayment({
           orderId,
@@ -605,32 +607,71 @@ export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps)
               ) : (
                 <>
                   {/* Method selector */}
-                  <div className="grid grid-cols-3 gap-2.5 mb-5">
+                  <div
+                    role="radiogroup"
+                    aria-label="Payment method"
+                    className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5"
+                  >
                     {(
                       [
-                        { value: 'cards', label: 'Card', icon: CreditCard },
-                        { value: 'abapay_khqr', label: 'ABA Pay', icon: Smartphone },
-                        { value: 'abapay_khqr_deeplink', label: 'KHQR', icon: QrCode },
-                      ] as const
-                    ).map((m) => (
-                      <button
-                        key={m.value}
-                        onClick={() => setPaymentMethod(m.value)}
-                        className={`flex items-center justify-center gap-2 rounded-xl border py-3.5 text-sm font-semibold transition-colors ${
-                          paymentMethod === m.value
-                            ? 'border-foreground bg-secondary/50'
-                            : 'border-border hover:border-foreground/40'
-                        }`}
-                      >
-                        <m.icon className="h-4 w-4" />
-                        {m.label}
-                      </button>
-                    ))}
+                        {
+                          value: 'cod' as const,
+                          label: 'Cash on Delivery',
+                          description: 'Pay with cash when your order is delivered.',
+                          icon: Banknote,
+                        },
+                        {
+                          value: 'abapay_khqr_deeplink' as const,
+                          label: 'ABA KHQR',
+                          description: 'Scan to pay instantly with ABA Mobile or any KHQR app.',
+                          icon: QrCode,
+                        },
+                      ]
+                    ).map((m) => {
+                      const checked = paymentMethod === m.value
+                      return (
+                        <label
+                          key={m.value}
+                          className={`relative flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background ${
+                            checked
+                              ? 'border-foreground bg-secondary/50'
+                              : 'border-border hover:border-foreground/40 hover:bg-secondary/20'
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="paymentMethod"
+                            value={m.value}
+                            checked={checked}
+                            onChange={() => setPaymentMethod(m.value)}
+                            className="sr-only"
+                          />
+                          <span
+                            aria-hidden
+                            className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                              checked ? 'border-foreground' : 'border-border'
+                            }`}
+                          >
+                            {checked && <span className="h-2 w-2 rounded-full bg-foreground" />}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-center gap-2 text-sm font-semibold">
+                              <m.icon className="h-4 w-4 shrink-0" />
+                              {m.label}
+                            </span>
+                            <span className="mt-1 block text-xs text-muted-foreground">
+                              {m.description}
+                            </span>
+                          </span>
+                        </label>
+                      )
+                    })}
                   </div>
                   <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                     <Lock className="h-3 w-3" />
-                    You&apos;ll complete payment on ABA PayWay&apos;s secure page. We never see or store
-                    your card details.
+                    {isCod
+                      ? 'Pay with cash when your order is delivered.'
+                      : "You'll complete payment via ABA KHQR. We never see or store your payment details."}
                   </p>
                 </>
               )}
@@ -791,6 +832,23 @@ export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps)
                 </div>
               </div>
 
+              {/* Payment method + status */}
+              <div className="px-5 py-4 border-t border-border space-y-1.5">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-muted-foreground">Payment Method</span>
+                  <span className="font-semibold">{isCod ? 'Cash on Delivery' : 'ABA KHQR'}</span>
+                </div>
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-muted-foreground">Payment Status</span>
+                  <span className="font-semibold">{isCod ? 'Pending' : 'Waiting for Payment'}</span>
+                </div>
+                <p className="pt-1 text-[11px] text-muted-foreground">
+                  {isCod
+                    ? 'You will pay when your order is delivered.'
+                    : 'Scan the KHQR code to complete payment and confirm your order.'}
+                </p>
+              </div>
+
               {/* Place order (desktop) */}
               <div className="px-5 py-4 border-t border-border hidden lg:block">
                 <button
@@ -801,7 +859,7 @@ export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps)
                   {processing ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      {isQrPaymentMethod ? 'Generating QR code…' : 'Redirecting…'}
+                      {isCod ? 'Placing order…' : 'Generating QR code…'}
                     </>
                   ) : qrPayment ? (
                     'Awaiting payment'
@@ -847,7 +905,7 @@ export function CheckoutView({ onNavigate, onOrderComplete }: CheckoutViewProps)
             {processing ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                {isQrPaymentMethod ? 'Generating QR…' : 'Redirecting…'}
+                {isCod ? 'Placing order…' : 'Generating QR…'}
               </>
             ) : qrPayment ? (
               'Awaiting payment'

@@ -131,7 +131,7 @@ export default function Home() {
                 fullName: data.fullName,
                 total: data.total,
                 currency: data.currency,
-                paymentMethod: data.paymentMethod || 'cards',
+                paymentMethod: data.paymentMethod || 'abapay_khqr_deeplink',
                 deliveryMethod: data.deliveryMethod || 'standard',
                 estimatedDelivery: data.estimatedDelivery || '',
                 createdAt: data.createdAt,
