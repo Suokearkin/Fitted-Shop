@@ -6,6 +6,14 @@ import { Lock, Loader2, Eye, EyeOff, CheckCircle2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 export default function ResetPasswordPage() {
+  return (
+    <React.Suspense fallback={null}>
+      <ResetPasswordForm />
+    </React.Suspense>
+  )
+}
+
+function ResetPasswordForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const token = searchParams.get('token') || ''
