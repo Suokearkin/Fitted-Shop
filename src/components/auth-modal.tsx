@@ -10,26 +10,27 @@ import { useEscapeKey } from '@/hooks/use-escape-key'
 interface AuthModalProps {
   open: boolean
   onClose: () => void
-  initialMode?: 'login' | 'signup'
+  initialMode?: 'login' | 'signup' | 'forgot'
   message?: string
 }
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export function AuthModal({ open, onClose, initialMode = 'login', message }: AuthModalProps) {
-  const [mode, setMode] = React.useState<'login' | 'signup'>(initialMode)
+  const [mode, setMode] = React.useState<'login' | 'signup' | 'forgot'>(initialMode)
   const [email, setEmail] = React.useState('')
   const [name, setName] = React.useState('')
   const [password, setPassword] = React.useState('')
   const [showPassword, setShowPassword] = React.useState(false)
   const [loading, setLoading] = React.useState(false)
   const [touched, setTouched] = React.useState<Record<string, boolean>>({})
+  const [forgotSent, setForgotSent] = React.useState(false)
 
   const nameRef = React.useRef<HTMLInputElement>(null)
   const emailRef = React.useRef<HTMLInputElement>(null)
 
   React.useEffect(() => {
-    if (open) setMode(initialMode)
+    if (open) { setMode(initialMode); setForgotSent(false) }
   }, [open, initialMode])
 
   // Autofocus the first field whenever the modal opens or the mode is switched.
@@ -48,10 +49,36 @@ export function AuthModal({ open, onClose, initialMode = 'login', message }: Aut
     if (mode === 'signup' && !name.trim()) e.name = 'Please enter your name'
     if (!email.trim()) e.email = 'Please enter your email'
     else if (!EMAIL_PATTERN.test(email.trim())) e.email = 'Please enter a valid email address'
-    if (!password) e.password = 'Please enter your password'
-    else if (mode === 'signup' && password.length < 6) e.password = 'Password must be at least 6 characters'
+    if (mode !== 'forgot') {
+      if (!password) e.password = 'Please enter your password'
+      else if (mode === 'signup' && password.length < 6) e.password = 'Password must be at least 6 characters'
+    }
     return e
   }, [mode, name, email, password])
+
+  async function handleForgotSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    if (loading) return
+    setTouched({ email: true })
+    if (errors.email) {
+      toast.error('Please fix the highlighted fields')
+      return
+    }
+    setLoading(true)
+    try {
+      await fetch('/api/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim().toLowerCase() }),
+      })
+      // Always show success, regardless of whether the account exists.
+      setForgotSent(true)
+    } catch {
+      toast.error('Something went wrong')
+    } finally {
+      setLoading(false)
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -135,7 +162,7 @@ export function AuthModal({ open, onClose, initialMode = 'login', message }: Aut
               <div>
                 <p className="text-[10px] tracking-[0.15em] uppercase text-muted-foreground">FITTED®</p>
                 <h3 id="auth-modal-title" className="text-lg font-black tracking-tight">
-                  {mode === 'login' ? 'SIGN IN' : 'CREATE ACCOUNT'}
+                  {mode === 'login' ? 'SIGN IN' : mode === 'signup' ? 'CREATE ACCOUNT' : 'RESET PASSWORD'}
                 </h3>
               </div>
               <button onClick={onClose} aria-label="Close" className="p-1.5 hover:bg-muted rounded-full">
@@ -153,27 +180,91 @@ export function AuthModal({ open, onClose, initialMode = 'login', message }: Aut
 
             <div className="px-6 py-5">
               {/* Tab switch */}
-              <div className="flex border border-border mb-5">
-                <button
-                  type="button"
-                  onClick={() => { setMode('login'); setTouched({}) }}
-                  className={`flex-1 py-2 text-xs tracking-[0.1em] font-medium transition-colors ${
-                    mode === 'login' ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  SIGN IN
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setMode('signup'); setTouched({}) }}
-                  className={`flex-1 py-2 text-xs tracking-[0.1em] font-medium transition-colors ${
-                    mode === 'signup' ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  SIGN UP
-                </button>
-              </div>
+              {mode !== 'forgot' && (
+                <div className="flex border border-border mb-5">
+                  <button
+                    type="button"
+                    onClick={() => { setMode('login'); setTouched({}) }}
+                    className={`flex-1 py-2 text-xs tracking-[0.1em] font-medium transition-colors ${
+                      mode === 'login' ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    SIGN IN
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setMode('signup'); setTouched({}) }}
+                    className={`flex-1 py-2 text-xs tracking-[0.1em] font-medium transition-colors ${
+                      mode === 'signup' ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    SIGN UP
+                  </button>
+                </div>
+              )}
 
+              {mode === 'forgot' ? (
+                forgotSent ? (
+                  <div className="space-y-4">
+                    <p className="text-sm text-muted-foreground leading-relaxed">
+                      If an account exists for <span className="text-foreground font-medium">{email.trim()}</span>,
+                      we've sent a link to reset your password. It expires in 1 hour.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => { setMode('login'); setTouched({}) }}
+                      className="w-full bg-foreground text-background hover:bg-foreground/90 tracking-[0.1em] h-11 text-sm font-semibold"
+                    >
+                      BACK TO SIGN IN
+                    </button>
+                  </div>
+                ) : (
+                  <form onSubmit={handleForgotSubmit} className="space-y-4" noValidate>
+                    <p className="text-xs text-muted-foreground leading-relaxed">
+                      Enter the email associated with your account and we'll send you a link to reset your password.
+                    </p>
+                    <div>
+                      <label htmlFor="auth-forgot-email" className="text-xs tracking-[0.1em] uppercase text-muted-foreground mb-2 block">EMAIL</label>
+                      <div className="relative">
+                        <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                        <input
+                          id="auth-forgot-email"
+                          ref={emailRef}
+                          required
+                          type="email"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          onBlur={() => { setEmail((v) => v.trim()); setTouched((t) => ({ ...t, email: true })) }}
+                          placeholder="you@email.com"
+                          aria-invalid={touched.email && !!errors.email}
+                          aria-describedby={touched.email && errors.email ? 'auth-forgot-email-error' : undefined}
+                          className={`w-full bg-transparent border pl-10 pr-3 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-ring transition-colors ${
+                            touched.email && errors.email ? 'border-destructive' : 'border-border'
+                          }`}
+                        />
+                      </div>
+                      {touched.email && errors.email && (
+                        <p id="auth-forgot-email-error" className="mt-1 text-[11px] text-destructive">{errors.email}</p>
+                      )}
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={loading}
+                      className="w-full bg-foreground text-background hover:bg-foreground/90 tracking-[0.1em] h-11 text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60"
+                    >
+                      {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+                      SEND RESET LINK
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setMode('login'); setTouched({}) }}
+                      className="w-full text-center text-[11px] text-muted-foreground underline underline-offset-2"
+                    >
+                      Back to sign in
+                    </button>
+                  </form>
+                )
+              ) : (
               <form onSubmit={handleSubmit} className="space-y-4" noValidate>
                 {mode === 'signup' && (
                   <div>
@@ -256,6 +347,15 @@ export function AuthModal({ open, onClose, initialMode = 'login', message }: Aut
                   {touched.password && errors.password && (
                     <p id="auth-password-error" className="mt-1 text-[11px] text-destructive">{errors.password}</p>
                   )}
+                  {mode === 'login' && (
+                    <button
+                      type="button"
+                      onClick={() => { setMode('forgot'); setTouched({}) }}
+                      className="mt-2 text-[11px] text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                    >
+                      Forgot password?
+                    </button>
+                  )}
                 </div>
 
                 <button
@@ -267,30 +367,33 @@ export function AuthModal({ open, onClose, initialMode = 'login', message }: Aut
                   {mode === 'login' ? 'SIGN IN' : 'CREATE ACCOUNT'}
                 </button>
               </form>
+              )}
 
-              <p className="text-[11px] text-muted-foreground text-center mt-4">
-                {mode === 'login' ? (
-                  <>
-                    No account?{' '}
-                    <button
-                      onClick={() => setMode('signup')}
-                      className="text-foreground underline underline-offset-2 font-medium"
-                    >
-                      Sign up
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    Already have an account?{' '}
-                    <button
-                      onClick={() => setMode('login')}
-                      className="text-foreground underline underline-offset-2 font-medium"
-                    >
-                      Sign in
-                    </button>
-                  </>
-                )}
-              </p>
+              {mode !== 'forgot' && (
+                <p className="text-[11px] text-muted-foreground text-center mt-4">
+                  {mode === 'login' ? (
+                    <>
+                      No account?{' '}
+                      <button
+                        onClick={() => setMode('signup')}
+                        className="text-foreground underline underline-offset-2 font-medium"
+                      >
+                        Sign up
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      Already have an account?{' '}
+                      <button
+                        onClick={() => setMode('login')}
+                        className="text-foreground underline underline-offset-2 font-medium"
+                      >
+                        Sign in
+                      </button>
+                    </>
+                  )}
+                </p>
+              )}
             </div>
           </motion.div>
         </>
